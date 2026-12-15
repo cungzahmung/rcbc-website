@@ -2694,12 +2694,14 @@ def certificate_generator():
     from datetime import date as _date
     form = {
         "cert_type": "student",
+        "design": "bluegold",
+        "presented": "Nangmah",
         "custom_title": "",
         "recipient": "",
         "subtitle": "",
         "reason": "",
         "cert_date": _date.today().isoformat(),
-        "location": "Raleigh, North Carolina",
+        "location": "",
         "verse": "",
     }
     cert = None
@@ -2725,10 +2727,14 @@ def certificate_generator():
             reason = form["reason"]
         try:
             y, m, d = (int(x) for x in form["cert_date"].split("-"))
-            date_text = _date(y, m, d).strftime("%B %d, %Y").replace(" 0", " ")
+            date_text = _date(y, m, d).strftime("%b %d, %Y").upper().replace(" 0", " ")
         except Exception:
             date_text = form["cert_date"]
         cert = {
+            "design": form["design"] if form["design"] in
+                      ("bluegold", "brownyellow", "bluecurve", "classicgold",
+                       "maroon", "tealmodern", "blackgold") else "bluegold",
+            "presented": form["presented"] or "Nangmah",
             "title": title,
             "subtitle": subtitle,
             "recipient": form["recipient"] or "Recipient Name",
@@ -2743,31 +2749,68 @@ def certificate_generator():
 .cert-form{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}
 .cert-form .full{grid-column:1/-1}
 @media(max-width:700px){.cert-form{grid-template-columns:1fr}}
-.certificate{position:relative;overflow:hidden;background:#fffdf6;color:#222;border:3px solid #c9a227;outline:1px solid #5b1f1f;outline-offset:-14px;
+.certificate{position:relative;overflow:hidden;background:#fff;color:#222;
+ padding:64px 80px 56px;text-align:center;margin:24px auto;max-width:1050px;
+ font-family:'Montserrat',Arial,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.18);
  -webkit-print-color-adjust:exact;print-color-adjust:exact}
 .certificate .cert-watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
- width:55%;max-width:520px;opacity:.10;pointer-events:none;z-index:0;
+ width:34%;max-width:320px;opacity:.10;pointer-events:none;z-index:0;
  -webkit-print-color-adjust:exact;print-color-adjust:exact}
 .certificate>*:not(.cert-watermark){position:relative;z-index:1}
- padding:56px 64px;text-align:center;margin:24px auto;max-width:1000px;
- font-family:Georgia,'Times New Roman',serif;box-shadow:0 6px 24px rgba(0,0,0,.18)}
-.certificate .church-name{font-size:26px;letter-spacing:2px;color:#5b1f1f;font-weight:bold}
-.certificate .cert-title{font-size:40px;margin:22px 0 4px;color:#222}
-.certificate .cert-subtitle{font-size:24px;color:#7a2b2b;margin:0 0 14px}
-.certificate .presented{font-size:16px;color:#555;margin-top:18px}
-.certificate .recipient{font-size:38px;font-weight:bold;color:#5b1f1f;
- border-bottom:1px solid #c9a227;display:inline-block;padding:4px 36px;margin:8px 0}
-.certificate .reason{font-size:18px;line-height:1.6;max-width:720px;margin:14px auto}
-.certificate .verse{font-style:italic;color:#555;font-size:16px;margin:16px auto;max-width:680px}
-.certificate .cert-meta{font-size:16px;color:#444;margin-top:20px}
-.certificate .signers{display:flex;justify-content:space-around;gap:40px;margin-top:56px;flex-wrap:wrap}
-.certificate .signer{min-width:220px}
-.certificate .signer .line{border-top:1px solid #333;padding-top:6px}
-.certificate .signer .sname{font-size:18px;font-weight:bold}
-.certificate .signer .stitle{font-size:14px;color:#555}
+.certificate.design-bluegold{border:20px solid #16265c;outline:4px solid #c9a227;outline-offset:-34px}
+.certificate.design-brownyellow{border:3px solid #b07d2b;
+ background:
+  linear-gradient(135deg,#c98f2e 0 90px,transparent 90px),
+  linear-gradient(225deg,#e3ac3c 0 110px,transparent 110px),
+  linear-gradient(45deg,#e3ac3c 0 110px,transparent 110px),
+  linear-gradient(315deg,#a86f24 0 130px,transparent 130px),#fffdf6}
+.certificate.design-bluecurve{border:3px solid #1b3a6b;
+ background:
+  radial-gradient(circle at 100% 0,#12305e 0 180px,#2e8fa3 181px 230px,transparent 231px),
+  radial-gradient(circle at 0 100%,#12305e 0 160px,#2e8fa3 161px 205px,transparent 206px),#ffffff}
+.certificate.design-classicgold{background:#fffdf6;border:3px solid #c9a227;outline:1px solid #8a6d1f;outline-offset:-16px}
+.certificate.design-classicgold .church-name{color:#5b4a12;font-family:Georgia,serif;letter-spacing:2px}
+.certificate.design-classicgold .recipient{color:#8a6d1f}
+.certificate.design-classicgold .cert-meta{color:#8a6d1f}
+.certificate.design-maroon{border:20px solid #5b1f1f;outline:4px solid #c9a227;outline-offset:-34px}
+.certificate.design-maroon .church-name{color:#5b1f1f}
+.certificate.design-maroon .recipient{color:#5b1f1f}
+.certificate.design-maroon .cert-meta{color:#5b1f1f}
+.certificate.design-tealmodern{border:3px solid #14707e;
+ background:
+  linear-gradient(135deg,#14707e 0 100px,transparent 100px),
+  linear-gradient(315deg,#1b9aaa 0 120px,transparent 120px),#ffffff}
+.certificate.design-tealmodern .church-name{color:#0f5561}
+.certificate.design-tealmodern .recipient{color:#14707e}
+.certificate.design-tealmodern .cert-meta{color:#14707e}
+.certificate.design-blackgold{background:#141414;color:#f2e8c9;border:3px solid #c9a227;outline:1px solid #c9a227;outline-offset:-16px}
+.certificate.design-blackgold .church-name{color:#e8c95a}
+.certificate.design-blackgold .cert-title{color:#f2e8c9}
+.certificate.design-blackgold .presented{color:#ddd}
+.certificate.design-blackgold .recipient{color:#e8c95a;border-bottom-color:#c9a227}
+.certificate.design-blackgold .reason{color:#eee}
+.certificate.design-blackgold .cert-meta{color:#e8c95a}
+.certificate.design-blackgold .signer .line{border-top-color:#c9a227}
+.certificate.design-blackgold .signer .stitle{color:#ccc}
+.certificate .church-name{font-size:34px;letter-spacing:3px;color:#16265c;font-weight:800}
+.certificate.design-brownyellow .church-name{color:#333;font-weight:600;letter-spacing:6px}
+.certificate .cert-title{font-size:24px;letter-spacing:8px;margin:10px 0 0;color:#222;font-weight:700;text-transform:uppercase}
+.certificate .presented{font-size:19px;color:#333;margin-top:34px}
+.certificate .recipient{font-family:'Great Vibes',cursive;font-size:64px;color:#16265c;
+ display:inline-block;padding:2px 48px 0;margin:2px 0 0;line-height:1.25;
+ border-bottom:1px solid #999;min-width:55%}
+.certificate.design-brownyellow .recipient{color:#b03a2e}
+.certificate .reason{font-size:19px;line-height:1.65;max-width:760px;margin:22px auto 0;color:#222}
+.certificate .verse{font-style:italic;color:#555;font-size:17px;margin:16px auto 0;max-width:680px}
+.certificate .cert-meta{font-size:17px;font-weight:700;letter-spacing:2px;color:#16265c;margin-top:26px;text-transform:uppercase}
+.certificate .signers{display:flex;justify-content:center;gap:56px;margin-top:64px;flex-wrap:wrap}
+.certificate .signer{min-width:200px;text-align:center}
+.certificate .signer .line{border-top:1.5px solid #333;padding-top:8px}
+.certificate .signer .sname{font-size:17px;font-weight:800;letter-spacing:1px;text-transform:uppercase}
+.certificate .signer .stitle{font-size:15px;color:#444;margin-top:2px}
 @media print{
- @page{size:letter landscape;margin:0.4in}
- header,nav,footer,.admin-bar,.cert-controls,.footer-edit-wrap{display:none !important}
+ @page{size:letter landscape;margin:0.35in}
+ header,nav,footer,.cert-controls,.footer-edit-wrap{display:none !important}
  body{background:#fff !important}
  main{padding:0 !important;max-width:none !important}
  .certificate{box-shadow:none;margin:0;max-width:none;width:100%}
@@ -2788,10 +2831,22 @@ A lang mi certificate kha <strong>Print / PDF ah Save</strong> khawh a si.</p>
 <option value="membership" {{ 'selected' if form.cert_type=='membership' }}>Membership</option>
 <option value="custom" {{ 'selected' if form.cert_type=='custom' }}>Custom</option>
 </select></div>
+<div><label>Design</label>
+<select name="design">
+<option value="bluegold" {{ 'selected' if form.design=='bluegold' }}>Blue Gold</option>
+<option value="brownyellow" {{ 'selected' if form.design=='brownyellow' }}>Brown Yellow</option>
+<option value="bluecurve" {{ 'selected' if form.design=='bluecurve' }}>Blue Curve</option>
+<option value="classicgold" {{ 'selected' if form.design=='classicgold' }}>Classic Gold</option>
+<option value="maroon" {{ 'selected' if form.design=='maroon' }}>Maroon Elegant</option>
+<option value="tealmodern" {{ 'selected' if form.design=='tealmodern' }}>Teal Modern</option>
+<option value="blackgold" {{ 'selected' if form.design=='blackgold' }}>Black Gold</option>
+</select></div>
 <div><label>Custom Title (a hau ahcun)</label>
 <input name="custom_title" value="{{ form.custom_title }}" placeholder="Certificate of ..."></div>
 <div class="full"><label>Recipient Name / Pek ding mi min *</label>
 <input name="recipient" value="{{ form.recipient }}" required placeholder="Full name"></div>
+<div><label>Presented Text</label>
+<input name="presented" value="{{ form.presented }}"></div>
 <div><label>Subtitle (a hau ahcun)</label>
 <input name="subtitle" value="{{ form.subtitle }}" placeholder="Student of the Year"></div>
 <div><label>Date / Ni</label>
@@ -2836,12 +2891,12 @@ function removeSigner(btn){
 </form>
 </div>
 {% if cert %}
-<div class="certificate">
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<div class="certificate design-{{ cert.design }}">
 <img class="cert-watermark" src="/church-logo" alt="" onerror="this.style.display='none'">
 <div class="church-name">RALEIGH CHIN BAPTIST CHURCH</div>
-<div class="cert-title">{{ cert.title }}</div>
-{% if cert.subtitle %}<div class="cert-subtitle">{{ cert.subtitle }}</div>{% endif %}
-<div class="presented">This certificate is proudly presented to</div>
+<div class="cert-title">{{ cert.subtitle or cert.title }}</div>
+<div class="presented">{{ cert.presented }}</div>
 <div class="recipient">{{ cert.recipient }}</div>
 {% if cert.reason %}<div class="reason">{{ cert.reason }}</div>{% endif %}
 {% if cert.verse %}<div class="verse">&ldquo;{{ cert.verse }}&rdquo;</div>{% endif %}

@@ -2808,9 +2808,9 @@ def certificate_generator():
 .certificate .signers{display:flex;justify-content:center;gap:56px;margin-top:64px;flex-wrap:wrap;text-align:center;width:100%}
 .certificate .signers-many{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;
  gap:36px 90px;max-width:820px;margin-left:auto;margin-right:auto}
-.certificate .signer{min-width:200px;text-align:center}
+.certificate .signer{min-width:200px;text-align:center;flex:1;max-width:340px}
 .certificate .signer .line{border-top:1.5px solid #333;padding-top:8px}
-.certificate .signer .sname{font-size:17px;font-weight:800;letter-spacing:1px;text-transform:uppercase}
+.certificate .signer .sname{font-size:16px;font-weight:800;letter-spacing:1px;text-transform:uppercase}
 .certificate .signer .stitle{font-size:15px;color:#444;margin-top:2px}
 @media print{
  @page{size:11in 8.5in;margin:0}
@@ -2818,8 +2818,8 @@ def certificate_generator():
  body{background:#fff !important}
  main{padding:0 !important;max-width:none !important}
  .certificate{box-shadow:none;margin:0;max-width:none;width:11in;height:8.49in;
-  padding:0.8in 0.8in 1in;justify-content:flex-start;page-break-inside:avoid;break-inside:avoid}
- .certificate .signers{flex-wrap:nowrap;gap:32px;margin-top:40px}
+  padding:0.8in;justify-content:flex-start;page-break-inside:avoid;break-inside:avoid}
+ .certificate .signers{flex-wrap:nowrap;gap:32px;margin-top:auto;padding-top:36px}
  .certificate .signers-many{display:grid;gap:44px 80px;margin-top:36px}
  .certificate .signer{min-width:150px;flex:1}
  .certificate .presented{margin-top:22px}

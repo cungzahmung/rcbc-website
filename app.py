@@ -2803,17 +2803,18 @@ def certificate_generator():
 .certificate .reason{font-size:19px;line-height:1.65;max-width:760px;margin:22px auto 0;color:#222}
 .certificate .verse{font-style:italic;color:#555;font-size:17px;margin:16px auto 0;max-width:680px}
 .certificate .cert-meta{font-size:17px;font-weight:700;letter-spacing:2px;color:#16265c;margin-top:26px;text-transform:uppercase}
+.certificate .cert-date{margin-top:6px}
 .certificate .signers{display:flex;justify-content:center;gap:56px;margin-top:64px;flex-wrap:wrap}
 .certificate .signer{min-width:200px;text-align:center}
 .certificate .signer .line{border-top:1.5px solid #333;padding-top:8px}
 .certificate .signer .sname{font-size:17px;font-weight:800;letter-spacing:1px;text-transform:uppercase}
 .certificate .signer .stitle{font-size:15px;color:#444;margin-top:2px}
 @media print{
- @page{size:letter landscape;margin:0.35in}
+ @page{size:11in 8.5in;margin:0}
  header,nav,footer,.cert-controls,.footer-edit-wrap{display:none !important}
  body{background:#fff !important}
  main{padding:0 !important;max-width:none !important}
- .certificate{box-shadow:none;margin:0;max-width:none;width:100%}
+ .certificate{box-shadow:none;margin:0;max-width:none;width:11in;height:8.5in;padding:0.7in 0.9in}
 }
 </style>
 <div class="card cert-controls">
@@ -2900,7 +2901,8 @@ function removeSigner(btn){
 <div class="recipient">{{ cert.recipient }}</div>
 {% if cert.reason %}<div class="reason">{{ cert.reason }}</div>{% endif %}
 {% if cert.verse %}<div class="verse">&ldquo;{{ cert.verse }}&rdquo;</div>{% endif %}
-<div class="cert-meta">{{ cert.location }}{% if cert.location and cert.date_text %} &middot; {% endif %}{{ cert.date_text }}</div>
+{% if cert.location %}<div class="cert-meta">{{ cert.location }}</div>{% endif %}
+<div class="cert-meta cert-date">{{ cert.date_text }}</div>
 <div class="signers">
 {% for s in cert.signers %}
 <div class="signer"><div class="line"><div class="sname">{{ s.name or '&nbsp;'|safe }}</div>

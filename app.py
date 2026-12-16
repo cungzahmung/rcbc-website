@@ -2749,12 +2749,12 @@ def certificate_generator():
 .cert-form{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}
 .cert-form .full{grid-column:1/-1}
 @media(max-width:700px){.cert-form{grid-template-columns:1fr}}
-.certificate{position:relative;overflow:hidden;background:#fff;color:#222;
+.certificate{position:relative;overflow:hidden;background:#fff;color:#222;display:flex;flex-direction:column;align-items:center;justify-content:center;
  padding:64px 80px 56px;text-align:center;margin:24px auto;max-width:1050px;
  font-family:'Montserrat',Arial,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.18);
  -webkit-print-color-adjust:exact;print-color-adjust:exact}
 .certificate .cert-watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
- width:34%;max-width:320px;opacity:.10;pointer-events:none;z-index:0;
+ width:42%;max-width:400px;opacity:.09;pointer-events:none;z-index:0;
  -webkit-print-color-adjust:exact;print-color-adjust:exact}
 .certificate>*:not(.cert-watermark){position:relative;z-index:1}
 .certificate.design-bluegold{border:20px solid #16265c;outline:4px solid #c9a227;outline-offset:-34px}
@@ -2800,11 +2800,13 @@ def certificate_generator():
  display:inline-block;padding:2px 48px 0;margin:2px 0 0;line-height:1.25;
  border-bottom:1px solid #999;min-width:55%}
 .certificate.design-brownyellow .recipient{color:#b03a2e}
-.certificate .reason{font-size:19px;line-height:1.65;max-width:760px;margin:22px auto 0;color:#222}
+.certificate .reason{font-size:19px;line-height:1.65;max-width:760px;margin:22px auto 0;color:#222;text-align:center}
 .certificate .verse{font-style:italic;color:#555;font-size:17px;margin:16px auto 0;max-width:680px}
 .certificate .cert-meta{font-size:17px;font-weight:700;letter-spacing:2px;color:#16265c;margin-top:26px;text-transform:uppercase}
 .certificate .cert-date{margin-top:6px}
-.certificate .signers{display:flex;justify-content:center;gap:56px;margin-top:64px;flex-wrap:wrap}
+.certificate .signers{display:flex;justify-content:center;gap:56px;margin-top:64px;flex-wrap:wrap;text-align:center;width:100%}
+.certificate .signers-many{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;
+ gap:36px 90px;max-width:820px;margin-left:auto;margin-right:auto}
 .certificate .signer{min-width:200px;text-align:center}
 .certificate .signer .line{border-top:1.5px solid #333;padding-top:8px}
 .certificate .signer .sname{font-size:17px;font-weight:800;letter-spacing:1px;text-transform:uppercase}
@@ -2816,7 +2818,8 @@ def certificate_generator():
  main{padding:0 !important;max-width:none !important}
  .certificate{box-shadow:none;margin:0;max-width:none;width:11in;height:8.49in;
   padding:0.55in 0.8in;page-break-inside:avoid;break-inside:avoid}
- .certificate .signers{flex-wrap:nowrap;gap:32px;margin-top:44px}
+ .certificate .signers{flex-wrap:nowrap;gap:32px;margin-top:40px}
+ .certificate .signers-many{display:grid;gap:28px 80px;margin-top:36px}
  .certificate .signer{min-width:150px;flex:1}
  .certificate .presented{margin-top:22px}
  .certificate .recipient{font-size:56px}
@@ -2908,7 +2911,7 @@ function removeSigner(btn){
 {% if cert.verse %}<div class="verse">&ldquo;{{ cert.verse }}&rdquo;</div>{% endif %}
 {% if cert.location %}<div class="cert-meta">{{ cert.location }}</div>{% endif %}
 <div class="cert-meta cert-date">{{ cert.date_text }}</div>
-<div class="signers">
+<div class="signers{% if cert.signers|length >= 4 %} signers-many{% endif %}"{% if cert.signers|length >= 4 %} style="grid-template-rows:repeat({{ (cert.signers|length + 1) // 2 }},auto)"{% endif %}>
 {% for s in cert.signers %}
 <div class="signer"><div class="line"><div class="sname">{{ s.name or '&nbsp;'|safe }}</div>
 <div class="stitle">{{ s.title }}</div></div></div>

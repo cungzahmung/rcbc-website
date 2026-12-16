@@ -2818,8 +2818,8 @@ def certificate_generator():
  body{background:#fff !important}
  main{padding:0 !important;max-width:none !important}
  .certificate{box-shadow:none;margin:0;max-width:none;width:11in;height:8.49in;
-  padding:0.8in;justify-content:flex-start;page-break-inside:avoid;break-inside:avoid}
- .certificate .signers{flex-wrap:nowrap;gap:32px;margin-top:auto;padding-top:36px}
+  padding:0.8in;justify-content:space-between;page-break-inside:avoid;break-inside:avoid}
+ .certificate .signers{flex-wrap:nowrap;gap:32px;margin-top:0;padding-top:36px}
  .certificate .signers-many{display:grid;gap:44px 80px;margin-top:36px}
  .certificate .signer{min-width:150px;flex:1}
  .certificate .presented{margin-top:22px}

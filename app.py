@@ -2108,7 +2108,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#c9a227;box-sh
 {% if is_admin %}<a href="/logout">Logout (Admin)</a>{% endif %}
 {% if is_super %}<a href="/admin-users" class="{{ 'active' if active=='users' }}">Admin Users</a>{% endif %}
 <button type="button" id="themeToggle" class="theme-btn" aria-label="Day / Night mode">&#127769; Night</button>
-</nav>{% if is_admin %}<div style="background:#fdf0c9;color:#5b1f1f;text-align:center;padding:9px;font-family:Arial,sans-serif;font-size:14px">Admin in na lut cang{% if admin_label %} - <strong>{{ admin_label }}</strong>{% endif %} - edit tuah khawh a si. {% if not is_super %}<a href="/change-password">Password Thlen</a> &middot; {% endif %}<a href="/backup">Backup</a> &middot; <a href="/logout">Logout</a></div>{% endif %}<main>
+</nav>{% if is_admin %}<div class="admin-bar" style="background:#fdf0c9;color:#5b1f1f;text-align:center;padding:9px;font-family:Arial,sans-serif;font-size:14px">Admin in na lut cang{% if admin_label %} - <strong>{{ admin_label }}</strong>{% endif %} - edit tuah khawh a si. {% if not is_super %}<a href="/change-password">Password Thlen</a> &middot; {% endif %}<a href="/backup">Backup</a> &middot; <a href="/logout">Logout</a></div>{% endif %}<main>
 """
 BASE_FOOT = """
 </main><footer>Raleigh Chin Baptist Church
@@ -2811,10 +2811,15 @@ def certificate_generator():
 .certificate .signer .stitle{font-size:15px;color:#444;margin-top:2px}
 @media print{
  @page{size:11in 8.5in;margin:0}
- header,nav,footer,.cert-controls,.footer-edit-wrap{display:none !important}
+ header,nav,footer,.admin-bar,.cert-controls,.footer-edit-wrap{display:none !important}
  body{background:#fff !important}
  main{padding:0 !important;max-width:none !important}
- .certificate{box-shadow:none;margin:0;max-width:none;width:11in;height:8.5in;padding:0.7in 0.9in}
+ .certificate{box-shadow:none;margin:0;max-width:none;width:11in;height:8.49in;
+  padding:0.55in 0.8in;page-break-inside:avoid;break-inside:avoid}
+ .certificate .signers{flex-wrap:nowrap;gap:32px;margin-top:44px}
+ .certificate .signer{min-width:150px;flex:1}
+ .certificate .presented{margin-top:22px}
+ .certificate .recipient{font-size:56px}
 }
 </style>
 <div class="card cert-controls">

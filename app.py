@@ -2796,7 +2796,7 @@ def certificate_generator():
 .certificate.design-brownyellow .church-name{color:#333;font-weight:600;letter-spacing:6px}
 .certificate .cert-title{font-size:24px;letter-spacing:8px;margin:10px 0 0;color:#222;font-weight:700;text-transform:uppercase}
 .certificate .presented{font-size:19px;color:#333;margin-top:34px}
-.certificate .recipient{font-family:'Great Vibes',cursive;font-size:64px;white-space:nowrap;max-width:100%;color:#16265c;
+.certificate .recipient{font-family:'Great Vibes',cursive;font-size:35px;white-space:nowrap;max-width:100%;color:#16265c;
  display:inline-block;padding:2px 48px 0;margin:2px 0 0;line-height:1.25;
  border-bottom:1px solid #999;min-width:55%}
 .certificate.design-brownyellow .recipient{color:#b03a2e}
@@ -2804,7 +2804,7 @@ def certificate_generator():
 .certificate .verse{font-style:italic;color:#555;font-size:17px;margin:16px auto 0;max-width:680px}
 .certificate .cert-meta{font-size:17px;font-weight:700;letter-spacing:2px;color:#16265c;margin-top:26px;text-transform:uppercase}
 .certificate .cert-date{margin-top:6px}
-.certificate .cert-location{font-size:13px}
+.certificate .cert-location{font-size:13px !important}
 .certificate .signers{display:flex;justify-content:center;gap:56px;margin-top:64px;flex-wrap:wrap;text-align:center;width:100%}
 .certificate .signers-many{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;
  gap:36px 90px;max-width:820px;margin-left:auto;margin-right:auto}
@@ -2818,7 +2818,7 @@ def certificate_generator():
  body{background:#fff !important}
  main{padding:0 !important;max-width:none !important}
  .certificate{box-shadow:none;margin:0;max-width:none;width:11in;height:8.49in;
-  padding:1in 0.8in;justify-content:flex-start;page-break-inside:avoid;break-inside:avoid}
+  padding:0.8in 0.8in 1in;justify-content:flex-start;page-break-inside:avoid;break-inside:avoid}
  .certificate .signers{flex-wrap:nowrap;gap:32px;margin-top:40px}
  .certificate .signers-many{display:grid;gap:44px 80px;margin-top:36px}
  .certificate .signer{min-width:150px;flex:1}
@@ -2828,7 +2828,8 @@ def certificate_generator():
  .certificate .presented{margin-top:14px;font-size:17px}
  .certificate .reason{line-height:1.45;margin-top:14px}
  .certificate .verse{font-size:15px;margin-top:10px}
- .certificate .cert-meta{font-size:15px;margin-top:16px}
+ .certificate .cert-meta{font-size:15px;margin-top:12px}
+ .certificate .cert-location{font-size:13px !important}
  .certificate .cert-date{margin-top:4px}
  .certificate .signers{margin-top:24px}
  .certificate .signers-many{gap:30px 80px;margin-top:20px}
@@ -2929,12 +2930,12 @@ function removeSigner(btn){
 </div>
 </div>
 <script>
-function fitRecipient(){
+function fitRecipient(base){
  var el=document.querySelector('.certificate .recipient');
  if(!el)return;
  var cert=el.closest('.certificate');
  var maxW=cert.clientWidth-160;
- var size=64;
+ var size=base||35;
  el.style.fontSize=size+'px';
  while(el.scrollWidth>maxW && size>24){size-=2;el.style.fontSize=size+'px';}
 }
@@ -2951,7 +2952,7 @@ function fitReason(){
 }
 window.addEventListener('load',function(){fitRecipient();fitReason();});
 window.addEventListener('resize',fitRecipient);
-window.addEventListener('beforeprint',function(){fitRecipient();fitReason();});
+window.addEventListener('beforeprint',function(){fitRecipient(35);fitReason();});
 fitRecipient();fitReason();
 </script>
 <div class="cert-controls" style="text-align:center;margin:18px 0">

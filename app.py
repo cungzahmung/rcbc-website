@@ -2817,12 +2817,15 @@ def certificate_generator():
  body{background:#fff !important}
  main{padding:0 !important;max-width:none !important}
  .certificate{box-shadow:none;margin:0;max-width:none;width:11in;height:8.49in;
-  padding:0.55in 0.8in;page-break-inside:avoid;break-inside:avoid}
+  padding:1in 0.8in;page-break-inside:avoid;break-inside:avoid}
  .certificate .signers{flex-wrap:nowrap;gap:32px;margin-top:40px}
- .certificate .signers-many{display:grid;gap:28px 80px;margin-top:36px}
+ .certificate .signers-many{display:grid;gap:44px 80px;margin-top:36px}
  .certificate .signer{min-width:150px;flex:1}
  .certificate .presented{margin-top:22px}
- .certificate .recipient{font-size:56px}
+ .certificate .recipient{font-size:52px}
+ .certificate .church-name{font-size:30px}
+ .certificate .reason{font-size:17px;line-height:1.5}
+ .certificate .signer .line{margin-top:30px}
 }
 </style>
 <div class="card cert-controls">

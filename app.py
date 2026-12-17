@@ -1570,7 +1570,6 @@ def _gh_mark_dirty(response):
 init_db()
 init_auto_backup()
 
-
 def get_news():
     """News vialte lak - ni thar bik hmasa (date desc, id desc)."""
     db = get_db()
@@ -2808,7 +2807,7 @@ def certificate_generator():
 .certificate .signers{display:flex;justify-content:center;gap:56px;margin-top:64px;flex-wrap:wrap;text-align:center;width:100%}
 .certificate .signers-many{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;
  gap:36px 90px;max-width:820px;margin-left:auto;margin-right:auto}
-.certificate .signer{min-width:200px;text-align:center;flex:1;max-width:340px}
+.certificate .signer{min-width:200px;text-align:center;flex:0 1 280px;max-width:280px}
 .certificate .signer .line{border-top:1.5px solid #333;padding-top:8px}
 .certificate .signer .sname{font-size:16px;font-weight:800;letter-spacing:1px;text-transform:uppercase}
 .certificate .signer .stitle{font-size:15px;color:#444;margin-top:2px}
@@ -2841,8 +2840,8 @@ def certificate_generator():
   padding:0.8in;justify-content:space-between;page-break-inside:avoid;break-inside:avoid;
   page-break-after:avoid;break-after:avoid}
  .certificate .signers{flex-wrap:nowrap;gap:32px;margin-top:0;padding-top:36px}
- .certificate .signers-many{display:grid;gap:44px 80px;margin-top:36px}
- .certificate .signer{min-width:150px;flex:1}
+ .certificate .signers-many{display:grid;gap:44px 80px;margin-top:36px;justify-items:center}
+ .certificate .signer{min-width:150px;flex:0 1 3in;width:100%;max-width:3in}
  .certificate .presented{margin-top:22px}
  .certificate .church-name{font-size:26px}
  .certificate .cert-title{font-size:20px;margin-top:6px}
@@ -2859,7 +2858,8 @@ def certificate_generator():
 <div class="card cert-controls">
 <h2>Certificate Generator (Admin Lawng)</h2>
 <p>Certificate type thlang, min le a dang ṭial, <strong>Generate</strong> hmet.
-A lang mi certificate kha <strong>Print / PDF ah Save</strong> khawh a si.</p>
+A lang mi certificate kha <strong>Print / PDF ah Save</strong> khawh a si.
+Print tik ah <strong>Headers and footers</strong> kha off tuah (More settings chungah a um) — URL, ni le page number a lang lai lo.</p>
 <form method="post" class="cert-form">
 <div><label>Certificate Type</label>
 <select name="cert_type">

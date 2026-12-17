@@ -2812,6 +2812,23 @@ def certificate_generator():
 .certificate .signer .line{border-top:1.5px solid #333;padding-top:8px}
 .certificate .signer .sname{font-size:16px;font-weight:800;letter-spacing:1px;text-transform:uppercase}
 .certificate .signer .stitle{font-size:15px;color:#444;margin-top:2px}
+@media screen and (max-width:700px){
+ .certificate{padding:28px 18px 24px;margin:16px auto}
+ .certificate.design-bluegold,.certificate.design-maroon{border-width:10px;outline-offset:-20px}
+ .certificate .church-name{font-size:19px;letter-spacing:1.5px;line-height:1.35}
+ .certificate.design-brownyellow .church-name{letter-spacing:2px}
+ .certificate .cert-title{font-size:15px;letter-spacing:3px;line-height:1.4}
+ .certificate .presented{font-size:15px;margin-top:18px}
+ .certificate .recipient{padding:2px 8px 0;min-width:80%}
+ .certificate .verse{font-size:14px;margin-top:10px}
+ .certificate .cert-meta{font-size:13px;letter-spacing:1px;margin-top:16px}
+ .certificate .cert-location{font-size:11px !important}
+ .certificate .signers{gap:18px;margin-top:28px}
+ .certificate .signers-many{gap:20px 18px}
+ .certificate .signer{min-width:120px}
+ .certificate .signer .sname{font-size:13px}
+ .certificate .signer .stitle{font-size:12px}
+}
 @media print{
  @page{size:11in 8.5in;margin:0}
  header,nav,footer,.admin-bar,.cert-controls,.footer-edit-wrap{display:none !important}
@@ -2930,16 +2947,18 @@ function removeSigner(btn){
 </div>
 </div>
 <script>
-function fitRecipient(base){
+function fitRecipient(base,forPrint){
  var el=document.querySelector('.certificate .recipient');
  if(!el)return;
  var cert=el.closest('.certificate');
- var maxW=cert.clientWidth-160;
+ var mobile=window.innerWidth<=700;
+ var maxW=forPrint?806:(cert.clientWidth-(mobile?36:160));
  var size=base||35;
  el.style.fontSize=size+'px';
- while(el.scrollWidth>maxW && size>24){size-=2;el.style.fontSize=size+'px';}
+ var floor=forPrint?24:18;
+ while(el.scrollWidth>maxW && size>floor){size-=2;el.style.fontSize=size+'px';}
 }
-function fitReason(){
+function fitReason(forPrint){
  var el=document.querySelector('.certificate .reason');
  if(!el)return;
  var words=el.textContent.trim().split(/\\s+/).filter(Boolean).length;
@@ -2948,11 +2967,13 @@ function fitReason(){
  else if(words<=90){size=16;}
  else if(words<=120){size=15;}
  else{size=14;}
+ if(!forPrint && window.innerWidth<=700){size-=2;}
  el.style.fontSize=size.toFixed(1)+'px';
 }
 window.addEventListener('load',function(){fitRecipient();fitReason();});
-window.addEventListener('resize',fitRecipient);
-window.addEventListener('beforeprint',function(){fitRecipient(35);fitReason();});
+window.addEventListener('resize',function(){fitRecipient();fitReason();});
+window.addEventListener('beforeprint',function(){fitRecipient(35,true);fitReason(true);});
+window.addEventListener('afterprint',function(){fitRecipient();fitReason();});
 fitRecipient();fitReason();
 </script>
 <div class="cert-controls" style="text-align:center;margin:18px 0">

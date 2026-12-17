@@ -2753,7 +2753,7 @@ def certificate_generator():
  font-family:'Montserrat',Arial,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.18);
  -webkit-print-color-adjust:exact;print-color-adjust:exact}
 .certificate .cert-watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
- width:42%;max-width:400px;opacity:.09;pointer-events:none;z-index:0;
+ width:42%;max-width:400px;opacity:.15;pointer-events:none;z-index:0;
  -webkit-print-color-adjust:exact;print-color-adjust:exact}
 .certificate>*:not(.cert-watermark){position:relative;z-index:1}
 .certificate.design-bluegold{border:20px solid #16265c;outline:4px solid #c9a227;outline-offset:-34px}

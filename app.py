@@ -2830,12 +2830,16 @@ def certificate_generator():
  .certificate .signer .stitle{font-size:12px}
 }
 @media print{
- @page{size:11in 8.5in;margin:0}
+ @page{size:letter landscape;margin:0}
  header,nav,footer,.admin-bar,.cert-controls,.footer-edit-wrap{display:none !important}
+ html,body{height:100%;margin:0 !important;padding:0 !important;overflow:hidden}
  body{background:#fff !important}
- main{padding:0 !important;max-width:none !important}
- .certificate{box-shadow:none;margin:0;max-width:none;width:11in;height:8.49in;
-  padding:0.8in;justify-content:space-between;page-break-inside:avoid;break-inside:avoid}
+ main{padding:0 !important;margin:0 !important;max-width:none !important;
+  width:100%;height:100%;overflow:hidden}
+ .certificate{box-shadow:none;margin:0;max-width:none;max-height:100%;
+  width:100%;height:100%;
+  padding:0.8in;justify-content:space-between;page-break-inside:avoid;break-inside:avoid;
+  page-break-after:avoid;break-after:avoid}
  .certificate .signers{flex-wrap:nowrap;gap:32px;margin-top:0;padding-top:36px}
  .certificate .signers-many{display:grid;gap:44px 80px;margin-top:36px}
  .certificate .signer{min-width:150px;flex:1}
@@ -2846,7 +2850,6 @@ def certificate_generator():
  .certificate .reason{line-height:1.45;margin-top:14px}
  .certificate .verse{font-size:15px;margin-top:10px}
  .certificate .cert-meta{font-size:15px;margin-top:12px}
- .certificate .cert-location{font-size:13px !important}
  .certificate .cert-date{margin-top:4px}
  .certificate .signers{margin-top:24px}
  .certificate .signers-many{gap:30px 80px;margin-top:20px}

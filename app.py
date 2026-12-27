@@ -4660,6 +4660,7 @@ def certificate_generator():
     form = {
         "cert_type": "student",
         "design": "bluegold",
+        "orientation": "landscape",
         "presented": "Nangmah",
         "custom_title": "",
         "recipient": "",
@@ -4668,14 +4669,14 @@ def certificate_generator():
         "cert_date": _date.today().isoformat(),
         "location": "",
         "verse": "",
-        "font_church": "", "bold_church": "", "italic_church": "",
-        "font_title": "", "bold_title": "", "italic_title": "",
-        "font_presented": "", "bold_presented": "", "italic_presented": "",
-        "font_recipient": "", "bold_recipient": "", "italic_recipient": "",
-        "font_reason": "", "bold_reason": "", "italic_reason": "",
-        "font_verse": "", "bold_verse": "", "italic_verse": "",
-        "font_meta": "", "bold_meta": "", "italic_meta": "",
-        "font_signers": "", "bold_signers": "", "italic_signers": "",
+        "font_church": "", "bold_church": "", "italic_church": "", "size_church": "",
+        "font_title": "", "bold_title": "", "italic_title": "", "size_title": "",
+        "font_presented": "", "bold_presented": "", "italic_presented": "", "size_presented": "",
+        "font_recipient": "", "bold_recipient": "", "italic_recipient": "", "size_recipient": "",
+        "font_reason": "", "bold_reason": "", "italic_reason": "", "size_reason": "",
+        "font_verse": "", "bold_verse": "", "italic_verse": "", "size_verse": "",
+        "font_meta": "", "bold_meta": "", "italic_meta": "", "size_meta": "",
+        "font_signers": "", "bold_signers": "", "italic_signers": "", "size_signers": "",
     }
     cert = None
     signers = [{"name": "", "title": "Pastor"},
@@ -4714,6 +4715,12 @@ def certificate_generator():
                 parts.append("font-weight:700")
             elif form.get("bold_" + key) == "0":
                 parts.append("font-weight:400")
+            try:
+                _sz = int(form.get("size_" + key) or 0)
+            except Exception:
+                _sz = 0
+            if _sz:
+                parts.append("font-size:%dpx" % max(8, min(72, _sz)))
             if form.get("italic_" + key) == "1":
                 parts.append("font-style:italic")
             elif form.get("italic_" + key) == "0":
@@ -4735,6 +4742,8 @@ def certificate_generator():
             "location": form["location"],
             "signers": signers,
             "verse": form["verse"],
+            "orientation": form["orientation"] if form["orientation"] in
+                           ("landscape", "portrait") else "landscape",
         }
     html = BASE_HEAD + """
 <style>
@@ -4747,6 +4756,9 @@ def certificate_generator():
 .font-toggle[aria-pressed="true"]{background:#16265c;color:#fff;border-color:#16265c}
 .font-toggle.is-off{text-decoration:line-through;opacity:.55}
 #certFontStatus{font-size:13px;color:#555}
+.font-size-tools{display:flex;gap:4px;align-items:center}
+.font-size-tools input{width:64px;padding:8px 6px;text-align:center}
+.font-size-tools .font-toggle{min-width:40px;padding:8px 10px}
 @media(max-width:700px){.cert-form{grid-template-columns:1fr}}
 .certificate{position:relative;overflow:hidden;background:#fff;color:#222;display:flex;flex-direction:column;align-items:center;justify-content:center;
  padding:64px 80px 56px;text-align:center;margin:24px auto;max-width:1050px;
@@ -4768,7 +4780,7 @@ def certificate_generator():
   radial-gradient(circle at 100% 0,#12305e 0 180px,#2e8fa3 181px 230px,transparent 231px),
   radial-gradient(circle at 0 100%,#12305e 0 160px,#2e8fa3 161px 205px,transparent 206px),#ffffff}
 .certificate.design-classicgold{background:#fffdf6;border:3px solid #c9a227;outline:1px solid #8a6d1f;outline-offset:-16px}
-.certificate.design-classicgold .church-name{color:#5b4a12;font-family:Georgia,serif;letter-spacing:2px}
+.certificate.design-classicgold .church-name{color:#5b4a12;font-family:Georgia,serif;letter-spacing:1px}
 .certificate.design-classicgold .recipient{color:#8a6d1f}
 .certificate.design-classicgold .cert-meta{color:#8a6d1f}
 .certificate.design-maroon{border:20px solid #5b1f1f;outline:4px solid #c9a227;outline-offset:-34px}
@@ -4791,11 +4803,11 @@ def certificate_generator():
 .certificate.design-blackgold .cert-meta{color:#e8c95a}
 .certificate.design-blackgold .signer .line{border-top-color:#c9a227}
 .certificate.design-blackgold .signer .stitle{color:#ccc}
-.certificate .church-name{font-size:34px;letter-spacing:3px;color:#16265c;font-weight:800}
-.certificate.design-brownyellow .church-name{color:#333;font-weight:600;letter-spacing:6px}
-.certificate .cert-title{font-size:24px;letter-spacing:8px;margin:10px 0 0;color:#222;font-weight:700;text-transform:uppercase}
+.certificate .church-name{font-size:42px;letter-spacing:1.5px;line-height:1.2;color:#16265c;font-weight:800}
+.certificate.design-brownyellow .church-name{color:#333;font-weight:600;letter-spacing:1px}
+.certificate .cert-title{font-size:25px;letter-spacing:8px;margin:10px 0 0;color:#222;font-weight:700;text-transform:uppercase}
 .certificate .presented{font-size:19px;color:#333;margin-top:34px}
-.certificate .recipient{font-family:'Great Vibes',cursive;font-size:35px;white-space:nowrap;max-width:100%;color:#16265c;
+.certificate .recipient{font-family:'Great Vibes',cursive;font-size:36px;white-space:nowrap;max-width:100%;color:#16265c;
  display:inline-block;padding:2px 48px 0;margin:2px 0 0;line-height:1.25;
  border-bottom:1px solid #999;min-width:55%}
 .certificate.design-brownyellow .recipient{color:#b03a2e}
@@ -4816,11 +4828,11 @@ def certificate_generator():
 @media screen and (max-width:700px){
  .certificate{padding:28px 18px 24px;margin:16px auto}
  .certificate.design-bluegold,.certificate.design-maroon{border-width:10px;outline-offset:-20px}
- .certificate .church-name{font-size:19px;letter-spacing:1.5px;line-height:1.35}
- .certificate.design-brownyellow .church-name{letter-spacing:2px}
+ .certificate .church-name{font-size:24px;letter-spacing:.5px;line-height:1.3}
+ .certificate.design-brownyellow .church-name{letter-spacing:.5px}
  .certificate .cert-title{font-size:15px;letter-spacing:3px;line-height:1.4}
  .certificate .presented{font-size:15px;margin-top:18px}
- .certificate .recipient{padding:2px 8px 0;min-width:80%}
+ .certificate .recipient{font-size:23px;padding:2px 8px 0;min-width:80%}
  .certificate .verse{font-size:14px;margin-top:10px}
  .certificate .cert-meta{font-size:13px;letter-spacing:1px;margin-top:16px}
  .certificate .cert-location{font-size:11px !important}
@@ -4850,8 +4862,8 @@ def certificate_generator():
  .certificate .signers-3{flex-wrap:nowrap}
  .certificate .signers-3 .signer{min-width:0}
  .certificate .presented{margin-top:22px}
- .certificate .church-name{font-size:26px}
- .certificate .cert-title{font-size:20px;margin-top:6px}
+ .certificate .church-name{font-size:38px;letter-spacing:1px}
+ .certificate .cert-title{font-size:22px;margin-top:6px}
  .certificate .presented{margin-top:14px;font-size:17px}
  .certificate .reason{line-height:1.45;margin-top:14px}
  .certificate .verse{font-size:15px;margin-top:10px}
@@ -4861,6 +4873,42 @@ def certificate_generator():
  .certificate .signers{margin-top:24px}
  .certificate .signers-many{gap:30px 80px;margin-top:20px}
  .certificate .signer .line{margin-top:24px}
+}
+
+/* Portrait mode only — landscape rules above are untouched */
+.certificate.portrait{max-width:760px;min-height:980px;padding:52px 64px 48px;justify-content:flex-start}
+.certificate.portrait .church-name{font-size:32px;letter-spacing:.5px;line-height:1.25}
+.certificate.portrait .cert-title{font-family:Georgia,'Times New Roman',serif;font-size:29px;letter-spacing:0;line-height:1.25;text-transform:none;margin-top:22px}
+.certificate.portrait .presented{font-size:15px;letter-spacing:3px;text-transform:uppercase;margin-top:26px}
+.certificate.portrait .recipient{font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:31px;min-width:70%;padding:4px 24px 2px}
+.certificate.portrait .reason{font-size:16px;line-height:1.6;max-width:620px;margin-top:24px}
+.certificate.portrait .verse{font-size:15px;line-height:1.5;margin-top:18px}
+.certificate.portrait .cert-meta{font-size:14px;margin-top:22px}
+.certificate.portrait .cert-date{margin-top:6px}
+.certificate.portrait .signers{gap:64px;margin-top:auto;padding-top:64px}
+.certificate.portrait .signers-many{gap:36px 64px;max-width:620px}
+@media screen and (max-width:700px){
+ .certificate.portrait{min-height:0;padding:30px 22px 28px}
+  .certificate.portrait .church-name{font-size:22px}
+ .certificate.portrait .cert-title{font-size:20px;margin-top:14px}
+ .certificate.portrait .recipient{font-size:21px;min-width:86%}
+ .certificate.portrait .reason{font-size:14px;line-height:1.5}
+ .certificate.portrait .signers{gap:22px;padding-top:40px}
+}
+@media print{
+ @page cert-portrait{size:8.5in 11in;margin:0}
+ .certificate.portrait{page:cert-portrait;width:8.5in;height:10.99in;min-height:0;padding:0.55in 0.65in 0.5in;justify-content:flex-start}
+  .certificate.portrait .church-name{font-size:34px;letter-spacing:.5px}
+ .certificate.portrait .cert-title{font-size:30px;margin-top:0.18in}
+ .certificate.portrait .presented{font-size:13px;margin-top:0.2in}
+ .certificate.portrait .recipient{font-size:33px}
+ .certificate.portrait .reason{font-size:15px;line-height:1.5;margin-top:0.18in}
+ .certificate.portrait .verse{font-size:14px;margin-top:0.14in}
+ .certificate.portrait .cert-meta{font-size:13px;margin-top:0.16in}
+ .certificate.portrait .cert-date{margin-top:4px}
+ .certificate.portrait .signers{gap:0.7in;margin-top:auto;padding-top:0.55in}
+ .certificate.portrait .signers-many{gap:0.35in 0.6in}
+ .certificate.portrait .signer{min-width:0;max-width:2.6in}
 }
 </style>
 <div class="card cert-controls">
@@ -4888,6 +4936,11 @@ A lang mi certificate kha <strong>Print / PDF ah Save</strong> khawh a si.</p>
 <option value="tealmodern" {{ 'selected' if form.design=='tealmodern' }}>Teal Modern</option>
 <option value="blackgold" {{ 'selected' if form.design=='blackgold' }}>Black Gold</option>
 </select></div>
+<div><label>Orientation / A tunglam</label>
+<select name="orientation">
+<option value="landscape" {{ 'selected' if form.orientation=='landscape' }}>Landscape (a phei)</option>
+<option value="portrait" {{ 'selected' if form.orientation=='portrait' }}>Portrait (a tung)</option>
+</select></div>
 <div class="full"><label>Text Font / Ca Font (computer chung i font hman khawh)</label>
 <div class="font-tools">
 <select id="certFontTarget" aria-label="Text thim">
@@ -4904,13 +4957,15 @@ A lang mi certificate kha <strong>Print / PDF ah Save</strong> khawh a si.</p>
 <select id="certFontSelect" aria-label="Font thim"></select>
 <button class="font-toggle" type="button" id="certBoldBtn" aria-pressed="false" title="Bold"><b>B</b></button>
 <button class="font-toggle" type="button" id="certItalicBtn" aria-pressed="false" title="Italic"><i>I</i></button>
+<span class="font-size-tools"><button class="font-toggle" type="button" id="certSizeMinus" title="Font size tlawm">A-</button><input type="number" id="certSizeInput" min="8" max="72" step="1" aria-label="Font size (px)"><span>px</span><button class="font-toggle" type="button" id="certSizePlus" title="Font size ngan">A+</button><button class="font-toggle" type="button" id="certSizeDefault" title="Default size">Default</button></span>
 <button class="btn" type="button" id="certLoadFonts">Computer font load</button>
 </div>
-<div id="certFontStatus">Font thim in Generate hmet; certificate a lang cang ahcun a thleng bak lai. Computer font vialte hmuh duh ahcun "Computer font load" hmet (Chrome/Edge ah permission a hal lai).</div>
+<div id="certFontStatus">Text thim in font, Bold/Italic, font size (A-/A+ asiloah px) adjust tuah; Church name default in a ngan bik. Generate hmet; certificate a lang cang ahcun a thleng bak lai. Computer font vialte hmuh duh ahcun "Computer font load" hmet (Chrome/Edge ah permission a hal lai).</div>
 {% for k in ["church","title","presented","recipient","reason","verse","meta","signers"] %}
 <input type="hidden" name="font_{{ k }}" id="font_{{ k }}" value="{{ form['font_' + k] }}">
 <input type="hidden" name="bold_{{ k }}" id="bold_{{ k }}" value="{{ form['bold_' + k] }}">
 <input type="hidden" name="italic_{{ k }}" id="italic_{{ k }}" value="{{ form['italic_' + k] }}">
+<input type="hidden" name="size_{{ k }}" id="size_{{ k }}" value="{{ form['size_' + k] }}">
 {% endfor %}
 </div>
 <div><label>Custom Title (a hau ahcun)</label>
@@ -4962,10 +5017,16 @@ var CERT_FALLBACK_FONTS=['Arial','Helvetica','Times New Roman','Georgia','Garamo
  'Palatino Linotype','Book Antiqua','Cambria','Calibri','Segoe UI','Verdana','Tahoma',
  'Trebuchet MS','Century Gothic','Franklin Gothic Medium','Courier New','Impact',
  'Brush Script MT','Lucida Handwriting','Comic Sans MS','Great Vibes','Montserrat'];
+var CERT_DEFAULT_SIZES={landscape:{church:42,title:25,presented:19,recipient:36,reason:19,verse:17,meta:17,signers:16},
+ portrait:{church:32,title:29,presented:15,recipient:31,reason:16,verse:15,meta:14,signers:16}};
+function certOrientation(){var o=document.querySelector('select[name="orientation"]');return o&&o.value==='portrait'?'portrait':'landscape';}
+function certDefaultSize(key){return CERT_DEFAULT_SIZES[certOrientation()][key];}
+function certEffectiveSize(key){var v=parseInt(document.getElementById('size_'+key).value,10);return v?Math.max(8,Math.min(72,v)):certDefaultSize(key);}
 function certStyleState(key){
  return {font:document.getElementById('font_'+key).value,
   bold:document.getElementById('bold_'+key).value,
-  italic:document.getElementById('italic_'+key).value};
+  italic:document.getElementById('italic_'+key).value,
+  size:document.getElementById('size_'+key).value};
 }
 function certApplyStyle(key){
  var st=certStyleState(key);
@@ -4973,6 +5034,9 @@ function certApplyStyle(key){
   el.style.fontFamily=st.font?("'"+st.font+"',sans-serif"):'';
   el.style.fontWeight=st.bold==='1'?'700':(st.bold==='0'?'400':'');
   el.style.fontStyle=st.italic==='1'?'italic':(st.italic==='0'?'normal':'');
+  if(st.size){var sz=Math.max(8,Math.min(72,parseInt(st.size,10)||0));
+   if(el.classList.contains('stitle')||el.classList.contains('cert-location')){sz=Math.max(8,sz-1);}
+   el.style.fontSize=sz+'px';}else{el.style.fontSize='';}
  });
  if(typeof fitRecipient==='function'){fitRecipient();}
  if(typeof fitReason==='function'){fitReason();}
@@ -5006,6 +5070,9 @@ function certSyncTools(){
  var sel=document.getElementById('certFontSelect');
  sel.value=st.font;
  if(sel.value!==st.font){sel.value='';}
+ var sizeInput=document.getElementById('certSizeInput');
+ if(target==='all'){sizeInput.value='';sizeInput.placeholder='All';}
+ else{sizeInput.value=certEffectiveSize(target);sizeInput.placeholder='';}
  [['certBoldBtn',st.bold],['certItalicBtn',st.italic]].forEach(function(pair){
   var b=document.getElementById(pair[0]);
   b.setAttribute('aria-pressed',pair[1]==='1'?'true':'false');
@@ -5029,6 +5096,21 @@ document.getElementById('certFontSelect').addEventListener('change',function(){
 });
 document.getElementById('certBoldBtn').addEventListener('click',function(){certToggle('bold');});
 document.getElementById('certItalicBtn').addEventListener('click',function(){certToggle('italic');});
+function certAdjustSize(delta){
+ var target=document.getElementById('certFontTarget').value;
+ var keys=target==='all'?CERT_FONT_KEYS:[target];
+ keys.forEach(function(k){certSetStyle(k,'size',String(Math.max(8,Math.min(72,certEffectiveSize(k)+delta))));});
+ certSyncTools();
+}
+document.getElementById('certSizeMinus').addEventListener('click',function(){certAdjustSize(-1);});
+document.getElementById('certSizePlus').addEventListener('click',function(){certAdjustSize(1);});
+document.getElementById('certSizeDefault').addEventListener('click',function(){certToolChange('size','');});
+document.getElementById('certSizeInput').addEventListener('change',function(){
+ if(this.value===''){certToolChange('size','');return;}
+ var v=Math.max(8,Math.min(72,parseInt(this.value,10)||8));
+ certToolChange('size',String(v));
+});
+document.querySelector('select[name="orientation"]').addEventListener('change',certSyncTools);
 document.getElementById('certLoadFonts').addEventListener('click',async function(){
  var status=document.getElementById('certFontStatus');
  if(!window.queryLocalFonts){
@@ -5060,7 +5142,7 @@ function removeSigner(btn){
 </div>
 {% if cert %}
 <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
-<div class="certificate design-{{ cert.design }}">
+<div class="certificate design-{{ cert.design }}{% if cert.orientation=='portrait' %} portrait{% endif %}">
 <img class="cert-watermark" src="/church-logo" alt="" onerror="this.style.display='none'">
 <div class="church-name" style="{{ cert.styles.church }}">RALEIGH CHIN BAPTIST CHURCH</div>
 <div class="cert-title" style="{{ cert.styles.title }}">{{ cert.subtitle or cert.title }}</div>
@@ -5083,15 +5165,19 @@ function fitRecipient(base,forPrint){
  if(!el)return;
  var cert=el.closest('.certificate');
  var mobile=window.innerWidth<=700;
- var maxW=forPrint?806:(cert.clientWidth-(mobile?36:160));
- var size=base||35;
+ var portrait=cert.classList.contains('portrait');
+ var maxW=forPrint?(portrait?650:806):(cert.clientWidth-(mobile?36:(portrait?128:160)));
+ var userSize=parseInt((document.getElementById('size_recipient')||{}).value,10);
+ var size=userSize||base||(portrait?(mobile?21:31):(mobile?23:36));
  el.style.fontSize=size+'px';
- var floor=forPrint?24:18;
+ var floor=Math.min(size,forPrint?24:18);
  while(el.scrollWidth>maxW && size>floor){size-=2;el.style.fontSize=size+'px';}
 }
 function fitReason(forPrint){
  var el=document.querySelector('.certificate .reason');
  if(!el)return;
+ var userSize=parseInt((document.getElementById('size_reason')||{}).value,10);
+ if(userSize){el.style.fontSize=Math.max(8,Math.min(72,userSize))+'px';return;}
  var words=el.textContent.trim().split(/\\s+/).filter(Boolean).length;
  var size;
  if(words<=70){size=17;}
@@ -5103,7 +5189,7 @@ function fitReason(forPrint){
 }
 window.addEventListener('load',function(){fitRecipient();fitReason();});
 window.addEventListener('resize',function(){fitRecipient();fitReason();});
-window.addEventListener('beforeprint',function(){fitRecipient(35,true);fitReason(true);});
+window.addEventListener('beforeprint',function(){var c=document.querySelector('.certificate');fitRecipient(c&&c.classList.contains('portrait')?33:34,true);fitReason(true);});
 window.addEventListener('afterprint',function(){fitRecipient();fitReason();});
 fitRecipient();fitReason();
 </script>

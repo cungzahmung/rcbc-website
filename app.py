@@ -1034,6 +1034,126 @@ DEFAULT_LOGO_B64 = (
 )
 
 
+# ------------------------------------------------------------------
+# Portable text plate (website pumpi): font/size/bold/italic/color
+# cu field chungah him mi HTML lawng in fim a si:
+# <b>, <i>, <span style="font-family/font-size/color"> lawng.
+# A dang tag/attribute/script cu hloh/escape a si (XSS him nak).
+# ------------------------------------------------------------------
+import html as _html_mod
+import re as _re_mod
+from html.parser import HTMLParser as _HTMLParser
+from markupsafe import Markup as _Markup
+
+
+def _rich_style_clean(style):
+    parts = []
+    for decl in (style or "").split(";"):
+        if ":" not in decl:
+            continue
+        prop, val = decl.split(":", 1)
+        prop, val = prop.strip().lower(), val.strip()
+        if prop == "font-family":
+            fam = _re_mod.sub(r"[^A-Za-z0-9 .\\-]", "",
+                              val.split(",")[0].strip(" \"'"))[:80].strip()
+            if fam:
+                parts.append("font-family:'" + fam + "',sans-serif")
+        elif prop == "font-size":
+            m = _re_mod.fullmatch(r"(\d{1,3})px", val)
+            if m:
+                parts.append("font-size:%dpx" % max(8, min(72, int(m.group(1)))))
+        elif prop == "color":
+            if _re_mod.fullmatch(r"#[0-9a-fA-F]{6}", val):
+                parts.append("color:" + val.lower())
+    return ";".join(parts)
+
+
+class _RichCleaner(_HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out = []
+        self.stack = []
+        self.skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag in ("script", "style", "iframe", "object", "embed"):
+            self.skip += 1
+            return
+        if self.skip:
+            return
+        if tag in ("b", "strong"):
+            self.out.append("<b>"); self.stack.append("b")
+        elif tag in ("i", "em"):
+            self.out.append("<i>"); self.stack.append("i")
+        elif tag == "span":
+            style = _rich_style_clean(dict(attrs).get("style", ""))
+            self.out.append('<span style="%s">' % style if style else "<span>")
+            self.stack.append("span")
+        elif tag == "br":
+            self.out.append("\n")
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag in ("script", "style", "iframe", "object", "embed"):
+            if self.skip:
+                self.skip -= 1
+            return
+        if self.skip:
+            return
+        want = {"strong": "b", "em": "i"}.get(tag, tag)
+        if want in ("b", "i", "span") and want in self.stack:
+            while self.stack:
+                top = self.stack.pop()
+                self.out.append("</%s>" % top)
+                if top == want:
+                    break
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.out.append(_html_mod.escape(data))
+
+    def result(self):
+        while self.stack:
+            self.out.append("</%s>" % self.stack.pop())
+        return "".join(self.out)
+
+
+def sanitize_rich(value):
+    """Plate formatting him tein fim: b/i/span style lawng a tang."""
+    if value is None:
+        return ""
+    parser = _RichCleaner()
+    try:
+        parser.feed(str(value))
+        parser.close()
+    except Exception:
+        return _html_mod.escape(str(value))
+    return parser.result().strip()
+
+
+def plain_text(value):
+    """Formatting hloh in cafang lawng (alt/search/countdown caah)."""
+    if value is None:
+        return ""
+    text = _re_mod.sub(r"<[^>]*>", "", str(value))
+    return _html_mod.unescape(text).strip()
+
+
+def _rich_form(name):
+    return sanitize_rich(request.form.get(name, "").strip())
+
+
+@app.template_filter("rich")
+def _rich_filter(value):
+    return _Markup(sanitize_rich(value))
+
+
+@app.template_filter("plain")
+def _plain_filter(value):
+    return plain_text(value)
+
+
 def is_admin():
     """Atu lutt u admin a si maw? (session in check)"""
     return session.get("admin_logged_in") is True
@@ -1815,9 +1935,9 @@ def _service_form_items():
     persons = request.form.getlist("person")
     items = []
     for i in range(max(len(roles), len(persons))):
-        role = roles[i].strip() if i < len(roles) else ""
-        person = persons[i].strip() if i < len(persons) else ""
-        if role or person:
+        role = sanitize_rich(roles[i].strip()) if i < len(roles) else ""
+        person = sanitize_rich(persons[i].strip()) if i < len(persons) else ""
+        if plain_text(role) or plain_text(person):
             items.append((role, person, len(items)))
     return items
 
@@ -1839,8 +1959,8 @@ def _family_members_from_form():
     min khat in a kir (newline in then)."""
     names = []
     for raw in request.form.getlist("family_member"):
-        name = (raw or "").strip()
-        if name:
+        name = sanitize_rich((raw or "").strip())
+        if plain_text(name):
             names.append(name)
     extra = request.form.get("family_members", "") or ""
     for part in extra.replace(",", "\n").splitlines():
@@ -1923,9 +2043,9 @@ def _read_leader_photo(file_storage):
 def _leader_form_data():
     position = request.form.get("position", "").strip()
     if position == "Other":
-        other = (request.form.get("position_other", "").strip()
-                 or request.form.get("custom_position", "").strip()
-                 or request.form.get("other_position", "").strip())
+        other = (sanitize_rich(request.form.get("position_other", "").strip())
+                 or sanitize_rich(request.form.get("custom_position", "").strip())
+                 or sanitize_rich(request.form.get("other_position", "").strip()))
         if other:
             position = other
     try:
@@ -1933,11 +2053,11 @@ def _leader_form_data():
     except (TypeError, ValueError):
         sort_order = 0
     return {
-        "name": request.form.get("name", "").strip(),
+        "name": _rich_form("name"),
         "position": position,
-        "phone": request.form.get("phone", "").strip(),
+        "phone": _rich_form("phone"),
         "email": request.form.get("email", "").strip(),
-        "bio": request.form.get("bio", "").strip(),
+        "bio": _rich_form("bio"),
         "sort_order": sort_order,
     }
 
@@ -1966,14 +2086,14 @@ def get_leaders():
         photo = d.pop("photo_data", None)
         d.pop("photo_mimetype", None)
         d["has_photo"] = bool(photo)
-        name = (d.get("name") or "").strip()
+        name = plain_text(d.get("name") or "")
         d["initial"] = name[:1].upper() if name else "?"
-        seen.add(((d.get("name") or "").strip().lower(),
-                  (d.get("position") or "").strip().lower()))
+        seen.add((plain_text(d.get("name") or "").lower(),
+                  plain_text(d.get("position") or "").lower()))
         db_leaders.append(d)
     merged = []
     for p in LEADERS:
-        name = (p.get("name") or "").strip()
+        name = plain_text(p.get("name") or "")
         if not name:
             continue
         position = p.get("role", p.get("position", "")) or ""
@@ -2228,6 +2348,26 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#c9a227;box-sh
 .footer-edit-wrap{background:#1c1a17;padding:0 14px 16px}
 .footer-edit{max-width:560px;margin:0 auto;text-align:left;background:rgba(255,255,255,.06);border-radius:10px;padding:6px 14px 12px}
 .footer-edit summary{color:#ffe9a8}
+
+/* Portable Text Plate — website pumpi */
+#rcbcPlate{position:fixed;z-index:9999;display:none;width:340px;max-width:calc(100vw - 16px);
+ min-width:240px;min-height:120px;background:#fff;color:#222;border:1px solid #999;border-radius:12px;
+ box-shadow:0 10px 32px rgba(0,0,0,.28);padding:0 12px 12px;overflow:auto}
+#rcbcPlate.show{display:block}
+#rcbcPlateHandle{display:flex;align-items:center;gap:8px;cursor:move;touch-action:none;
+ padding:10px 2px 8px;font-weight:700;user-select:none;-webkit-user-select:none;font-family:Arial,sans-serif}
+#rcbcPlateHandle .grip{letter-spacing:2px;color:#888}
+#rcbcPlateTitle{flex:1}
+#rcbcPlateClose{border:1px solid #999;background:#fff;border-radius:8px;min-width:36px;min-height:36px;cursor:pointer;font-size:16px}
+#rcbcPlateResize{position:absolute;right:2px;bottom:2px;width:28px;height:28px;cursor:nwse-resize;touch-action:none;
+ color:#888;text-align:right;font-size:18px;line-height:28px;user-select:none;-webkit-user-select:none}
+#rcbcPlate .font-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#rcbcPlate select{max-width:100%;flex:1;min-width:130px}
+#rcbcPlate .font-toggle{font-size:16px;min-width:44px;padding:8px 12px;border:1px solid #999;
+ border-radius:8px;background:#fff;cursor:pointer;color:#222}
+#rcbcPlate .font-toggle[aria-pressed="true"]{background:#16265c;color:#fff;border-color:#16265c}
+#rcbcPlate #rcbcPlate #rcbcPlate #rcbcPlate #plateStatus{font-size:13px;color:#555;margin-top:8px;font-family:Arial,sans-serif}
+@media print{ #rcbcPlate{display:none !important}}
 </style></head><body>
 <script>try{if(localStorage.getItem('rcbc-theme')==='dark'){document.body.classList.add('dark');}}catch(e){}</script>
 <header><h1>Raleigh Chin Baptist Church</h1><div class="marquee"><span class="marquee-in">{{ church.tagline }}</span></div></header>
@@ -2246,13 +2386,37 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#c9a227;box-sh
 {% if is_super %}<a href="/admin-users" class="{{ 'active' if active=='users' }}">Admin Users</a>{% endif %}
 <button type="button" id="themeToggle" class="theme-btn" aria-label="Day / Night mode">&#127769; Night</button>
 </nav>{% if is_admin %}<div class="admin-bar" style="background:#fdf0c9;color:#5b1f1f;text-align:center;padding:9px;font-family:Arial,sans-serif;font-size:14px">Admin in na lut cang{% if admin_label %} - <strong>{{ admin_label }}</strong>{% endif %} - edit tuah khawh a si. {% if not is_super %}<a href="/change-password">Password Thlen</a> &middot; {% endif %}<a href="/backup">Backup</a> &middot; <a href="/logout">Logout</a></div>{% endif %}<main>
+{% if is_admin %}<div id="rcbcPlate" role="dialog" aria-label="Text font plate">
+<div id="rcbcPlateHandle"><span class="grip">⠿</span><span id="rcbcPlateTitle">Text Plate</span><button type="button" id="rcbcPlateClose" aria-label="Close plate">×</button></div>
+<div class="font-tools">
+<select id="certFontTarget" aria-label="Text thim" style="display:none">
+<option value="all">All text / Ca vialte</option>
+<option value="church">Church name</option>
+<option value="title">Title</option>
+<option value="presented">Presented text</option>
+<option value="recipient">Recipient name</option>
+<option value="reason">Reason</option>
+<option value="verse">Bible verse</option>
+<option value="meta">Location + Date</option>
+<option value="signers">Signers</option>
+</select>
+<select id="plateFontSelect" aria-label="Font thim"></select>
+<button class="font-toggle" type="button" id="plateBoldBtn" aria-pressed="false" title="Bold — selected word lawng"><b>B</b></button>
+<button class="font-toggle" type="button" id="plateItalicBtn" aria-pressed="false" title="Italic — selected word lawng"><i>I</i></button>
+<span class="font-size-tools"><button class="font-toggle" type="button" id="plateSizeMinus" title="Font size tlawm">A-</button><input type="number" id="plateSizeInput" min="8" max="72" step="1" aria-label="Font size (px)"><span>px</span><button class="font-toggle" type="button" id="plateSizePlus" title="Font size ngan">A+</button><button class="font-toggle" type="button" id="plateSizeDefault" title="Default size">Default</button></span>
+<span class="font-size-tools"><label for="plateColorInput">Color</label><input type="color" id="plateColorInput" value="#16265c" aria-label="Font color" style="width:48px;height:40px;padding:2px"><span id="plateSwatches"></span><button class="font-toggle" type="button" id="plateColorDefault" title="Default color">Default</button></span>
+<button class="btn" type="button" id="plateLoadFonts">Computer font load</button>
+</div>
+<div id="plateStatus"><strong>Bold/Italic/Color:</strong> word thim (asiloah word cungah cursor chiah), cun B/I/color hmet — selected word lawng a thleng lai. Font/size cu select lo ah text pum ah a thleng lai.</div>
+<div id="rcbcPlateResize" aria-label="Resize plate">◢</div>
+</div>{% endif %}
 """
 BASE_FOOT = """
 </main><footer>Raleigh Chin Baptist Church
 {% if church.address %} &middot; {{ church.address }}{% endif %}
 {% if church.phone %} &middot; {{ church.phone }}{% endif %}
 {% if church.email %} &middot; {{ church.email }}{% endif %}<br>
-{{ footer_text }}{% if is_admin %}<br><a href="/rcbc-presenter/download" style="color:#ffe9a8">RCBC Presenter Download (Admin)</a>{% endif %}{% if not is_admin %}<span style="float:right"><a href="/login" style="color:#ffe9a8">Admin Login</a></span>{% endif %}</footer>
+{{ footer_text|rich }}{% if is_admin %}<br><a href="/rcbc-presenter/download" style="color:#ffe9a8">RCBC Presenter Download (Admin)</a>{% endif %}{% if not is_admin %}<span style="float:right"><a href="/login" style="color:#ffe9a8">Admin Login</a></span>{% endif %}</footer>
 {% if is_admin %}<div class="footer-edit-wrap"><details class="edit-box footer-edit"><summary>Footer Copyright Edit</summary>
 <form method="post" action="/footer-text">
 <label>Copyright cafang / Copyright text</label>
@@ -2299,6 +2463,389 @@ document.addEventListener('DOMContentLoaded',function(){
  });
 });
 </script>
+<script>
+/* ===== Portable Text Plate — website pumpi (admin lawng) =====
+   Text tial khawh nak paohpoah ah cursor chiah tikah a chuak.
+   Certificate ahcun cert hook nih a uk (selected word + element). */
+(function(){
+var plate=document.getElementById('rcbcPlate');
+if(!plate)return;
+var hooks=function(){return window.RCBC_PLATE_HOOKS||null;};
+var FALLBACK=['Arial','Helvetica','Times New Roman','Georgia','Garamond',
+ 'Palatino Linotype','Book Antiqua','Cambria','Calibri','Segoe UI','Verdana','Tahoma',
+ 'Trebuchet MS','Century Gothic','Franklin Gothic Medium','Courier New','Impact',
+ 'Brush Script MT','Lucida Handwriting','Comic Sans MS','Great Vibes','Montserrat'];
+var ELIGIBLE={footer_text:1,title:1,time:1,place:1,note:1,name:1,address:1,
+ phone:1,family:1,family_member:1,position_other:1,bio:1,body:1,album:1,
+ caption:1,about_text:1,friday_time:1,sunday_time:1,role:1,person:1};
+var EXCLUDE_TYPE={password:1,email:1,url:1,hidden:1,file:1,checkbox:1,radio:1,
+ number:1,date:1,color:1,search:1,submit:1,button:1,reset:1};
+function eligible(el){
+ if(!el||!el.name||!ELIGIBLE[el.name])return false;
+ if(el.closest&&el.closest('#rcbcPlate'))return false;
+ var tag=(el.tagName||'').toLowerCase();
+ if(tag!=='input'&&tag!=='textarea')return false;
+ if(tag==='input'&&EXCLUDE_TYPE[(el.type||'text').toLowerCase()])return false;
+ var form=el.form;
+ if(form&&(form.getAttribute('action')||'').indexOf('/contact')>=0)return false;
+ if(form&&form.classList.contains('cert-form'))return false;
+ return true;
+}
+var state=new WeakMap();
+function blankFlags(n){var f=[];for(var i=0;i<n;i++)f.push({b:0,i:0,c:'',f:'',sz:0});return f;}
+function decode(el){
+ var raw=el.value||'';
+ var st={flags:blankFlags(raw.length),prev:raw};
+ if(/<(b|i|strong|em|span)[\\s>]/i.test(raw)){
+  var doc=new DOMParser().parseFromString(raw,'text/html');
+  var text='',flags=[];
+  (function walk(node,cur){
+   node.childNodes.forEach(function(n){
+    if(n.nodeType===3){
+     for(var k=0;k<n.textContent.length;k++){text+=n.textContent[k];
+      flags.push({b:cur.b,i:cur.i,c:cur.c,f:cur.f,sz:cur.sz});}
+    }else if(n.nodeType===1){
+     var next={b:cur.b,i:cur.i,c:cur.c,f:cur.f,sz:cur.sz};
+     var t=n.tagName.toLowerCase();
+     if(t==='b'||t==='strong')next.b=1;
+     if(t==='i'||t==='em')next.i=1;
+     if(t==='span'&&n.style){
+      if(n.style.color){var m=n.style.color.match(/\\d+/g);
+       if(m&&m.length>=3)next.c='#'+m.slice(0,3).map(function(x){
+        return ('0'+parseInt(x,10).toString(16)).slice(-2);}).join('');}
+      if(n.style.fontFamily)next.f=n.style.fontFamily.split(',')[0].replace(/['"]/g,'').trim();
+      if(n.style.fontSize)next.sz=Math.max(8,Math.min(72,parseInt(n.style.fontSize,10)||0));
+      if(n.style.fontWeight==='800'||n.style.fontWeight==='bold')next.b=1;
+      if(n.style.fontStyle==='italic')next.i=1;
+     }
+     if(t==='br'){text+='\\n';flags.push({b:0,i:0,c:'',f:'',sz:0});}
+     else walk(n,next);
+    }
+   });
+  })(doc.body,{b:0,i:0,c:'',f:'',sz:0});
+  el.value=text;st={flags:flags,prev:text};
+ }
+ state.set(el,st);preview(el);return st;
+}
+function stOf(el){return state.get(el)||decode(el);}
+function esc(t){return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function encode(el){
+ var st=stOf(el),text=el.value||'';
+ var flags=st.flags.slice(0,text.length);
+ while(flags.length<text.length)flags.push({b:0,i:0,c:'',f:'',sz:0});
+ var any=flags.some(function(x){return x.b||x.i||x.c||x.f||x.sz;});
+ if(!any)return text;
+ var out='',j=0;
+ while(j<text.length){
+  var a=flags[j],s=j;
+  while(j<text.length&&JSON.stringify(flags[j])===JSON.stringify(a))j++;
+  var part=esc(text.slice(s,j));
+  if(a.b)part='<b>'+part+'</b>';
+  if(a.i)part='<i>'+part+'</i>';
+  var style='';
+  if(a.f)style+="font-family:'"+a.f.replace(/[^A-Za-z0-9 .\\-]/g,'')+"',sans-serif;";
+  if(a.sz)style+='font-size:'+Math.max(8,Math.min(72,a.sz))+'px;';
+  if(a.c&&/^#[0-9a-fA-F]{6}$/.test(a.c))style+='color:'+a.c.toLowerCase()+';';
+  if(style)part='<span style="'+style+'">'+part+'</span>';
+  out+=part;
+ }
+ return out;
+}
+function preview(el){
+ var st=stOf(el);if(!st.flags.length)return;
+ var a=st.flags[0];
+ var uniform=st.flags.every(function(x){return JSON.stringify(x)===JSON.stringify(a);});
+ el.style.fontWeight=uniform&&a.b?'800':'';
+ el.style.fontStyle=uniform&&a.i?'italic':'';
+ el.style.color=uniform?a.c:'';
+ el.style.fontFamily=uniform&&a.f?("'"+a.f+"',sans-serif"):'';
+ el.style.fontSize=uniform&&a.sz?a.sz+'px':'';
+}
+var last=null;
+function track(el){
+ if(!eligible(el))return;
+ stOf(el);
+ last={el:el,s:(typeof el.selectionStart==='number'?el.selectionStart:0),
+       e:(typeof el.selectionEnd==='number'?el.selectionEnd:0)};
+ sync();
+}
+function rangeOf(){
+ if(!last||!document.contains(last.el))return null;
+ var el=last.el,text=el.value||'';
+ var s=(typeof el.selectionStart==='number'&&document.activeElement===el)?el.selectionStart:last.s;
+ var e=(typeof el.selectionEnd==='number'&&document.activeElement===el)?el.selectionEnd:last.e;
+ return {el:el,text:text,s:s,e:e};
+}
+function wordRange(text,pos){
+ pos=Math.max(0,Math.min(text.length,pos));var s=pos,e=pos;
+ while(s>0&&!/\\s/.test(text[s-1]))s--;
+ while(e<text.length&&!/\\s/.test(text[e]))e++;
+ return [s,e];
+}
+function status(msg){document.getElementById('plateStatus').textContent=msg;}
+function applyTo(prop,value,wordOnly){
+ var r=rangeOf();if(!r){status('Text box chungah cursor chiah hmasa tuah.');return;}
+ var st=stOf(r.el),s=r.s,e=r.e;
+ if(s===e&&wordOnly){var w=wordRange(r.text,s);s=w[0];e=w[1];}
+ if(s===e){s=0;e=r.text.length;}
+ while(st.flags.length<r.text.length)st.flags.push({b:0,i:0,c:'',f:'',sz:0});
+ for(var j=s;j<e;j++)st.flags[j][prop]=value;
+ preview(r.el);sync();
+ status(s===0&&e===r.text.length?'Text pum ah a thleng cang.':
+        'Selected word lawng a thleng cang.');
+}
+function toggle(prop){
+ var r=rangeOf();if(!r)return;
+ var st=stOf(r.el),s=r.s,e=r.e;
+ if(s===e){var w=wordRange(r.text,s);s=w[0];e=w[1];}
+ while(s<e&&/\\s/.test(r.text[s]))s++;
+ while(e>s&&/\\s/.test(r.text[e-1]))e--;
+ if(s>=e){status('Select word first — word thim asiloah word cungah cursor chiah tuah.');return;}
+ var all=true,j;
+ for(j=s;j<e;j++)if(!st.flags[j]||st.flags[j][prop]!==1)all=false;
+ for(j=s;j<e;j++){if(!st.flags[j])st.flags[j]={b:0,i:0,c:'',f:'',sz:0};st.flags[j][prop]=all?0:1;}
+ preview(r.el);sync();
+ status((prop==='b'?'Bold':'Italic')+(all?' off: ':' on: ')+'"'+r.text.slice(s,e)+'" lawng.');
+}
+function fillFonts(fonts){
+ var sel=document.getElementById('plateFontSelect'),keep=sel.value;
+ sel.innerHTML='';
+ var d=document.createElement('option');d.value='';d.textContent='Default (design font)';
+ sel.appendChild(d);
+ fonts.forEach(function(f){
+  var o=document.createElement('option');o.value=f;o.textContent=f;
+  o.style.fontFamily="'"+f+"',sans-serif";sel.appendChild(o);
+ });
+ sel.value=keep;
+}
+function sync(){
+ var h=hooks();if(h&&h.isCertActive&&h.isCertActive())return;
+ var r=rangeOf();if(!r)return;
+ var st=stOf(r.el);
+ var a=st.flags[0]||{b:0,i:0,c:'',f:'',sz:0};
+ var uniform=st.flags.length&&st.flags.every(function(x){
+  return JSON.stringify(x)===JSON.stringify(a);});
+ var sel=document.getElementById('plateFontSelect');
+ sel.value=uniform?a.f:'';
+ if(sel.value!==(uniform?a.f:''))sel.value='';
+ var sizeInput=document.getElementById('plateSizeInput');
+ sizeInput.value=uniform&&a.sz?a.sz:'';
+ sizeInput.placeholder=uniform?'':'16';
+ if(uniform&&a.c)document.getElementById('plateColorInput').value=a.c;
+ var s=r.s,e=r.e;
+ if(s===e){var w=wordRange(r.text,s);s=w[0];e=w[1];}
+ var onB=s<e,onI=s<e;
+ for(var j=s;j<e;j++){
+  if(!st.flags[j]||st.flags[j].b!==1)onB=false;
+  if(!st.flags[j]||st.flags[j].i!==1)onI=false;
+ }
+ document.getElementById('plateBoldBtn').setAttribute('aria-pressed',onB?'true':'false');
+ document.getElementById('plateItalicBtn').setAttribute('aria-pressed',onI?'true':'false');
+}
+/* shell: show / drag / resize / close */
+var closed=false,restored=false;
+function clamp(){
+ var w=plate.offsetWidth,h=plate.offsetHeight;
+ var x=Math.max(4,Math.min(window.innerWidth-w-4,parseFloat(plate.style.left)||8));
+ var y=Math.max(4,Math.min(window.innerHeight-h-4,parseFloat(plate.style.top)||8));
+ plate.style.left=x+'px';plate.style.top=y+'px';
+}
+function savePos(){
+ try{localStorage.setItem('rcbcPlate',JSON.stringify({x:plate.style.left,
+  y:plate.style.top,w:plate.style.width,h:plate.style.height}));}catch(e){}
+}
+try{var p=JSON.parse(localStorage.getItem('rcbcPlate')||
+      localStorage.getItem('certPlate')||'null');
+ if(p){if(p.w)plate.style.width=p.w;if(p.h)plate.style.height=p.h;
+  if(p.x)plate.style.left=p.x;if(p.y)plate.style.top=p.y;restored=true;}}catch(e){}
+function showPlate(anchor){
+ closed=false;
+ var was=plate.classList.contains('show');
+ plate.classList.add('show');
+ if(!was&&!restored&&anchor&&anchor.getBoundingClientRect){
+  var r=anchor.getBoundingClientRect();
+  plate.style.left=Math.max(8,Math.min(window.innerWidth-plate.offsetWidth-8,r.left))+'px';
+  var below=r.bottom+8;
+  plate.style.top=(below+plate.offsetHeight<window.innerHeight?below:
+   Math.max(8,r.top-plate.offsetHeight-8))+'px';
+ }
+ clamp();
+}
+window.RCBC_SHOW_PLATE=showPlate;
+document.getElementById('rcbcPlateClose').addEventListener('click',function(){
+ plate.classList.remove('show');closed=true;});
+function drag(el,resize){
+ el.addEventListener('pointerdown',function(ev){
+  ev.preventDefault();
+  try{el.setPointerCapture(ev.pointerId);}catch(e){}
+  var sx=ev.clientX,sy=ev.clientY;
+  var ox=parseFloat(plate.style.left)||plate.offsetLeft;
+  var oy=parseFloat(plate.style.top)||plate.offsetTop;
+  var ow=plate.offsetWidth,oh=plate.offsetHeight;
+  function move(e){
+   if(resize){
+    plate.style.width=Math.max(240,Math.min(window.innerWidth-16,ow+e.clientX-sx))+'px';
+    plate.style.height=Math.max(120,Math.min(window.innerHeight-16,oh+e.clientY-sy))+'px';
+   }else{
+    plate.style.left=(ox+e.clientX-sx)+'px';
+    plate.style.top=(oy+e.clientY-sy)+'px';
+   }
+   clamp();
+  }
+  function up(){
+   el.removeEventListener('pointermove',move);
+   el.removeEventListener('pointerup',up);
+   el.removeEventListener('pointercancel',up);
+   restored=true;savePos();
+  }
+  el.addEventListener('pointermove',move);
+  el.addEventListener('pointerup',up);
+  el.addEventListener('pointercancel',up);
+ });
+}
+drag(document.getElementById('rcbcPlateHandle'),false);
+drag(document.getElementById('rcbcPlateResize'),true);
+window.addEventListener('resize',clamp);
+window.addEventListener('beforeprint',function(){plate.classList.remove('show');});
+/* events */
+document.addEventListener('focusin',function(ev){
+ var h=hooks();
+ if(h&&h.isCertField&&h.isCertField(ev.target)){h.onFocus(ev.target);showPlate(ev.target);return;}
+ if(eligible(ev.target)){if(h&&h.deactivate)h.deactivate();track(ev.target);showPlate(ev.target);}
+});
+document.addEventListener('click',function(ev){
+ var h=hooks();
+ var el=ev.target.closest?ev.target.closest('.certificate [data-cert-key]'):null;
+ if(el&&h&&h.onPreview){h.onPreview(el);showPlate(el);}
+});
+document.addEventListener('selectionchange',function(){
+ var h=hooks();
+ if(h&&h.previewSelection){
+  var sel=h.previewSelection();
+  if(sel&&!closed&&!plate.classList.contains('show')){
+   var el=document.querySelector('.certificate [data-cert-key="'+sel.key+'"]');
+   if(el){h.onPreview(el);showPlate(el);}
+  }
+ }
+});
+document.addEventListener('select',function(ev){if(eligible(ev.target))track(ev.target);},true);
+document.addEventListener('keyup',function(ev){if(eligible(ev.target))track(ev.target);});
+document.addEventListener('input',function(ev){
+ var el=ev.target;if(!eligible(el))return;
+ var st=stOf(el),old=st.prev,cur=el.value;
+ if(old===cur)return;
+ var p=0;
+ while(p<old.length&&p<cur.length&&old[p]===cur[p])p++;
+ var sfx=0;
+ while(sfx<old.length-p&&sfx<cur.length-p&&
+       old[old.length-1-sfx]===cur[cur.length-1-sfx])sfx++;
+ var nf=st.flags.slice(0,p);
+ for(var j=p;j<cur.length-sfx;j++)nf.push({b:0,i:0,c:'',f:'',sz:0});
+ st.flags=nf.concat(st.flags.slice(old.length-sfx));
+ st.prev=cur;preview(el);track(el);
+});
+document.addEventListener('keydown',function(ev){
+ if(!(ev.ctrlKey||ev.metaKey)||ev.altKey)return;
+ var k=(ev.key||'').toLowerCase();
+ if(k!=='b'&&k!=='i')return;
+ var h=hooks();
+ if(h&&h.isCertField&&h.isCertField(ev.target)){
+  ev.preventDefault();h.onFocus(ev.target);h.toggle(k==='b'?'bold':'italic');return;
+ }
+ if(h&&ev.target.closest&&ev.target.closest('.certificate')){
+  ev.preventDefault();h.toggle(k==='b'?'bold':'italic');return;
+ }
+ if(eligible(ev.target)){ev.preventDefault();track(ev.target);toggle(k==='b'?'b':'i');}
+});
+/* controls: cert hook a um ah cert, a um lo ah generic */
+function certActive(){var h=hooks();return h&&h.isCertActive&&h.isCertActive();}
+['plateBoldBtn','plateItalicBtn'].forEach(function(id){
+ document.getElementById(id).addEventListener('mousedown',function(ev){ev.preventDefault();});
+});
+document.getElementById('plateBoldBtn').addEventListener('click',function(){
+ if(certActive())hooks().toggle('bold');else toggle('b');});
+document.getElementById('plateItalicBtn').addEventListener('click',function(){
+ if(certActive())hooks().toggle('italic');else toggle('i');});
+document.getElementById('plateFontSelect').addEventListener('change',function(){
+ if(certActive())hooks().toolChange('font',this.value);
+ else applyTo('f',this.value,false);});
+function adjustSize(delta){
+ if(certActive()){hooks().adjustSize(delta);return;}
+ var r=rangeOf();if(!r)return;
+ var st=stOf(r.el);
+ var cur=(st.flags[0]&&st.flags[0].sz)||16;
+ applyTo('sz',Math.max(8,Math.min(72,cur+delta)),false);
+}
+document.getElementById('plateSizeMinus').addEventListener('click',function(){adjustSize(-1);});
+document.getElementById('plateSizePlus').addEventListener('click',function(){adjustSize(1);});
+document.getElementById('plateSizeDefault').addEventListener('click',function(){
+ if(certActive())hooks().toolChange('size','');else applyTo('sz',0,false);});
+document.getElementById('plateSizeInput').addEventListener('change',function(){
+ if(certActive()){
+  if(this.value===''){hooks().toolChange('size','');return;}
+  hooks().toolChange('size',String(Math.max(8,Math.min(72,parseInt(this.value,10)||8))));
+ }else{
+  if(this.value===''){applyTo('sz',0,false);return;}
+  applyTo('sz',Math.max(8,Math.min(72,parseInt(this.value,10)||8)),false);
+ }});
+function applyColor(color){
+ if(certActive())hooks().applyColor(color);
+ else applyTo('c',color||'',true);
+}
+document.getElementById('plateColorInput').addEventListener('input',function(){applyColor(this.value);});
+document.getElementById('plateColorDefault').addEventListener('click',function(){applyColor('');});
+['#16265c','#b03a2e','#c9a227','#14707e','#5b1f1f','#222222','#ffffff','#1e7a34']
+.forEach(function(c){
+ var b=document.createElement('button');b.type='button';b.className='cert-swatch';
+ b.style.background=c;b.title=c;b.setAttribute('aria-label','Color '+c);
+ b.addEventListener('mousedown',function(ev){ev.preventDefault();});
+ b.addEventListener('click',function(){
+  document.getElementById('plateColorInput').value=c;applyColor(c);});
+ document.getElementById('plateSwatches').appendChild(b);
+});
+document.getElementById('plateLoadFonts').addEventListener('click',async function(){
+ if(certActive()){hooks().loadFonts();return;}
+ if(!window.queryLocalFonts){
+  status('Hi browser nih computer font list a pek lo (Safari/Firefox). Font list in thim khawh a si; Chrome/Edge ah computer font load khawh a si.');
+  return;
+ }
+ try{
+  status('Computer font load lio... Allow hmet tuah.');
+  var fonts=await window.queryLocalFonts();
+  var families=[...new Set(fonts.map(function(f){return f.family;}))].sort();
+  fillFonts(families);sync();
+  status('Computer font '+families.length+' load a ngah cang. Font thim tuah.');
+ }catch(e){
+  status('Computer font load a ngah lo (permission pek lo). Font list in thim khawh a si.');
+ }
+});
+/* save tikah formatting HTML in kuat (formdata; value cu plain in a tang) */
+document.querySelectorAll('form').forEach(function(form){
+ form.addEventListener('formdata',function(ev){
+  var byName={};
+  form.querySelectorAll('input,textarea').forEach(function(el){
+   if(eligible(el)){(byName[el.name]=byName[el.name]||[]).push(el);}
+  });
+  Object.keys(byName).forEach(function(name){
+   ev.formData.delete(name);
+   byName[name].forEach(function(el){ev.formData.append(name,encode(el));});
+  });
+ });
+ if(!window.FormDataEvent){
+  form.addEventListener('submit',function(){
+   form.querySelectorAll('input,textarea').forEach(function(el){
+    if(eligible(el))el.value=encode(el);
+   });
+  });
+ }
+});
+/* edit form i formatting hlun decode */
+document.querySelectorAll('input,textarea').forEach(function(el){
+ if(eligible(el))decode(el);
+});
+if(!certActive())fillFonts(FALLBACK);
+})();
+</script>
 </body></html>
 """
 
@@ -2310,11 +2857,11 @@ CALENDAR_HTML = """
 <table class="cal"><tr><th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th></tr>
 {% for week in cal.weeks %}<tr>{% for d in week %}
 {% if d is none %}<td class="empty"></td>{% else %}<td><strong>{{ d.day }}</strong>
-{% for ev in d.events %}<div class="ev">{{ ev.title }}{% if ev.time %}<br>{{ ev.time }}{% endif %}{% if ev.note %}<br><em>{{ ev.note }}</em>{% endif %}</div>{% endfor %}</td>{% endif %}
+{% for ev in d.events %}<div class="ev">{{ ev.title|rich }}{% if ev.time %}<br>{{ ev.time|rich }}{% endif %}{% if ev.note %}<br><em>{{ ev.note|rich }}</em>{% endif %}</div>{% endfor %}</td>{% endif %}
 {% endfor %}</tr>{% endfor %}</table></div>
 <div class="card"><h3>Tuthla a Biapi mi Ni / This Month's Important Days - {{ cal.month_name }} {{ cal.year }}</h3>
 {% if month_events %}<table><tr><th>Ni / Date</th><th>Event</th><th>Caan / Time</th><th>Hmun / Place</th><th>Note</th><th></th></tr>
-{% for ev in month_events %}<tr><td>{{ ev.date }}</td><td>{{ ev.title }}</td><td>{{ ev.time }}</td><td>{{ ev.place }}</td><td>{{ ev.note }}</td>
+{% for ev in month_events %}<tr><td>{{ ev.date }}</td><td>{{ ev.title|rich }}</td><td>{{ ev.time|rich }}</td><td>{{ ev.place|rich }}</td><td>{{ ev.note|rich }}</td>
 <td>{% if is_admin and ev.id %}<form method="post" action="/events/delete/{{ ev.id }}" onsubmit="return confirm('Hi event hi delete duh taktak maw?')"><input type="hidden" name="next" value="{{ request_path }}?year={{ cal.year }}&amp;month={{ cal.month }}"><button type="submit">Delete</button></form>{% endif %}</td></tr>{% endfor %}</table>
 {% else %}<p class="empty">Tuthla ({{ cal.month_name }}) ah event a um rih lo.{% if is_admin %} A tanglei form in thar chiah khawh a si.{% endif %}</p>{% endif %}</div>
 {% if is_admin %}<div class="card"><h3>Event Thar Chiah / Add Event</h3>
@@ -2335,9 +2882,9 @@ cun a cunglei table ah a lang cang lai.</p>
 <button class="btn" type="submit">Add Event / Event Chiah</button>
 </form></div>{% endif %}
 <div class="card"><h3>Event List - Vialte</h3>
-{% if event_list %}{% for ev in event_list %}<p><strong>{{ ev.date }}</strong> - {{ ev.title }}
-{% if ev.time %} &middot; {{ ev.time }}{% endif %}{% if ev.place %} &middot; {{ ev.place }}{% endif %}
-{% if ev.note %}<br>{{ ev.note }}{% endif %}</p>{% endfor %}
+{% if event_list %}{% for ev in event_list %}<p><strong>{{ ev.date }}</strong> - {{ ev.title|rich }}
+{% if ev.time %} &middot; {{ ev.time|rich }}{% endif %}{% if ev.place %} &middot; {{ ev.place|rich }}{% endif %}
+{% if ev.note %}<br>{{ ev.note|rich }}{% endif %}</p>{% endfor %}
 {% else %}<p class="empty">Event a um rih lo.</p>{% endif %}</div>
 """
 
@@ -2652,7 +3199,7 @@ def home():
 <div class="hero-name">{{ church.name }}</div>
 {% if church.motto %}<p class="hero-verse">&ldquo;{{ church.motto }}&rdquo;</p>
 <p class="hero-ref">&mdash; {{ church.motto_ref }}</p>{% endif %}
-<div class="hero-chips"><span class="chip">Friday &middot; {{ times.friday_time }}</span><span class="chip">Sunday &middot; {{ times.sunday_time }}</span></div>
+<div class="hero-chips"><span class="chip">Friday &middot; {{ times.friday_time|rich }}</span><span class="chip">Sunday &middot; {{ times.sunday_time|rich }}</span></div>
 <div class="cd-title">A Ra Lai Mi Pumhnak &middot; Next Service: <b id="cdLabel"></b></div>
 <div class="cd" id="cdBox">
 <div class="box"><div class="num" id="cdD">0</div><div class="lab">Ni / Days</div></div>
@@ -2668,7 +3215,7 @@ def home():
  function nxt(day, s){ var tm=pt(s); if(!tm) return null; var now=new Date(); var d=new Date(now);
   d.setDate(d.getDate()+((day-now.getDay()+7)%7)); d.setHours(tm[0],tm[1],0,0);
   if(d<=now) d.setDate(d.getDate()+7); return d; }
- var F=nxt(5, "{{ times.friday_time }}"), S=nxt(0, "{{ times.sunday_time }}");
+ var F=nxt(5, "{{ times.friday_time|plain }}"), S=nxt(0, "{{ times.sunday_time|plain }}");
  var tgt, lab;
  if(F && (!S || F<S)){ tgt=F; lab="Friday Zan Service"; } else if(S){ tgt=S; lab="Sunday Service"; }
  if(!tgt){ var b=document.getElementById('cdBox'); if(b) b.style.display='none'; return; }
@@ -2682,7 +3229,7 @@ def home():
 </script>
 {% if photos %}
 <div class="slideshow" id="rcbcSlides">
-{% for p in photos %}<div class="slide{% if loop.first %} on{% endif %}"><img src="/gallery-photo/{{ p.id }}" alt="{{ p.caption or 'Church activity photo' }}"{% if not loop.first %} loading="lazy"{% endif %}>{% if p.caption %}<div class="slide-cap">{{ p.caption }}</div>{% endif %}</div>
+{% for p in photos %}<div class="slide{% if loop.first %} on{% endif %}"><img src="/gallery-photo/{{ p.id }}" alt="{{ p.caption|plain or 'Church activity photo' }}"{% if not loop.first %} loading="lazy"{% endif %}>{% if p.caption %}<div class="slide-cap">{{ p.caption|rich }}</div>{% endif %}</div>
 {% endfor %}{% if photos|length > 1 %}<div class="slide-dots">{% for p in photos %}<button type="button" aria-label="Photo {{ loop.index }}"{% if loop.first %} class="on"{% endif %}></button>{% endfor %}</div>{% endif %}
 </div>
 <script>
@@ -2711,7 +3258,7 @@ def home():
 <div class="card"><h3>Caan Ngeitu</h3><p>Pumhnak cio i rian ngeitu pawl.</p><a href="/caan-ngeitu">Caan Ngeitu &rarr;</a></div>
 </div>
 <div class="card"><h3>Latest News</h3>
-{% if news %}{% for n in news[:3] %}<p><strong>{{ n.date }}</strong> - {{ n.title }}</p>{% endfor %}
+{% if news %}{% for n in news[:3] %}<p><strong>{{ n.date }}</strong> - {{ n.title|rich }}</p>{% endfor %}
 <p><a href="/church-news">Church News &rarr;</a></p>
 {% else %}<p class="empty">Thawng thar a um rih lo.</p>{% endif %}</div>
 {% if is_admin %}<div class="card"><h3>Church Logo / Watermark</h3>
@@ -4669,14 +5216,15 @@ def certificate_generator():
         "cert_date": _date.today().isoformat(),
         "location": "",
         "verse": "",
-        "font_church": "", "bold_church": "", "italic_church": "", "size_church": "",
-        "font_title": "", "bold_title": "", "italic_title": "", "size_title": "",
-        "font_presented": "", "bold_presented": "", "italic_presented": "", "size_presented": "",
-        "font_recipient": "", "bold_recipient": "", "italic_recipient": "", "size_recipient": "",
-        "font_reason": "", "bold_reason": "", "italic_reason": "", "size_reason": "",
-        "font_verse": "", "bold_verse": "", "italic_verse": "", "size_verse": "",
-        "font_meta": "", "bold_meta": "", "italic_meta": "", "size_meta": "",
-        "font_signers": "", "bold_signers": "", "italic_signers": "", "size_signers": "",
+        "font_church": "", "size_church": "", "color_church": "",
+        "font_title": "", "size_title": "", "color_title": "",
+        "font_presented": "", "size_presented": "", "color_presented": "",
+        "font_recipient": "", "size_recipient": "", "color_recipient": "",
+        "font_reason": "", "size_reason": "", "color_reason": "",
+        "font_verse": "", "size_verse": "", "color_verse": "",
+        "font_meta": "", "size_meta": "", "color_meta": "",
+        "font_signers": "", "size_signers": "", "color_signers": "",
+        "cert_ranges": "",
     }
     cert = None
     signers = [{"name": "", "title": "Pastor"},
@@ -4707,26 +5255,91 @@ def certificate_generator():
         import re as _re
         def _cert_style(key):
             parts = []
-            fam = _re.sub(r"[^A-Za-z0-9 .\-]", "",
+            fam = _re.sub(r"[^A-Za-z0-9 .\\-]", "",
                           form.get("font_" + key, ""))[:80].strip()
             if fam:
                 parts.append("font-family:'" + fam + "',sans-serif")
-            if form.get("bold_" + key) == "1":
-                parts.append("font-weight:700")
-            elif form.get("bold_" + key) == "0":
-                parts.append("font-weight:400")
             try:
                 _sz = int(form.get("size_" + key) or 0)
             except Exception:
                 _sz = 0
             if _sz:
                 parts.append("font-size:%dpx" % max(8, min(72, _sz)))
-            if form.get("italic_" + key) == "1":
-                parts.append("font-style:italic")
-            elif form.get("italic_" + key) == "0":
-                parts.append("font-style:normal")
+            _col = form.get("color_" + key, "")
+            if _re.fullmatch(r"#[0-9a-fA-F]{6}", _col or ""):
+                parts.append("color:" + _col.lower())
             return ";".join(parts)
+        # Bold/Italic cu selected word lawng: ranges JSON
+        # {"reason": [[start, end, bold, italic], ...]} bold/italic:
+        # 1 = on, -1 = off (normal), 0 = design ning in.
+        import json as _json, html as _html
+        from markupsafe import Markup as _Markup
+        try:
+            _ranges_raw = _json.loads(form.get("cert_ranges") or "{}")
+        except Exception:
+            _ranges_raw = {}
+        if not isinstance(_ranges_raw, dict):
+            _ranges_raw = {}
+        def _cert_rich(text, key):
+            text = text or ""
+            flags = [[0, 0, ''] for _ in text]
+            segs = _ranges_raw.get(key)
+            if isinstance(segs, list):
+                for seg in segs[:200]:
+                    try:
+                        _s, _e, _b, _i = (int(seg[0]), int(seg[1]),
+                                          int(seg[2]), int(seg[3]))
+                    except Exception:
+                        continue
+                    _s = max(0, min(len(text), _s))
+                    _e = max(0, min(len(text), _e))
+                    _b = _b if _b in (-1, 1) else 0
+                    _i = _i if _i in (-1, 1) else 0
+                    _c = seg[4] if len(seg) > 4 else ''
+                    _c = _c.lower() if isinstance(_c, str) and _re.fullmatch(r'#[0-9a-fA-F]{6}', _c) else ''
+                    for _j in range(_s, _e):
+                        flags[_j] = [_b, _i, _c]
+            out, _j = [], 0
+            while _j < len(text):
+                _b, _i, _c, _s = flags[_j][0], flags[_j][1], flags[_j][2], _j
+                while (_j < len(text) and flags[_j][0] == _b
+                       and flags[_j][1] == _i and flags[_j][2] == _c):
+                    _j += 1
+                part = _html.escape(text[_s:_j])
+                if _b or _i or _c:
+                    style = ""
+                    if _b == 1:
+                        style += "font-weight:800;"
+                    elif _b == -1:
+                        style += "font-weight:400;"
+                    if _i == 1:
+                        style += "font-style:italic;"
+                    elif _i == -1:
+                        style += "font-style:normal;"
+                    if _c:
+                        style += "color:" + _c + ";"
+                    out.append('<span style="%s">%s</span>' % (style, part))
+                else:
+                    out.append(part)
+            return _Markup("".join(out))
         cert = {
+            "rich": {
+                "church": _cert_rich("RALEIGH CHIN BAPTIST CHURCH", "church"),
+                "title": _cert_rich(subtitle or title, "title"),
+                "presented": _cert_rich(form["presented"] or "Nangmah",
+                                        "presented"),
+                "recipient": _cert_rich(form["recipient"] or "Recipient Name",
+                                        "recipient"),
+                "reason": _cert_rich(reason, "reason"),
+                "verse": _cert_rich(form["verse"], "verse"),
+                "location": _cert_rich(form["location"], "location"),
+                "date": _cert_rich(date_text, "date"),
+            },
+            "signer_rich": [
+                {"name": (_cert_rich(sg["name"], "signer_name_%d" % _n)
+                          if sg["name"] else _Markup("&nbsp;")),
+                 "title": _cert_rich(sg["title"], "signer_title_%d" % _n)}
+                for _n, sg in enumerate(signers)],
             "styles": {k: _cert_style(k) for k in
                        ("church", "title", "presented", "recipient",
                         "reason", "verse", "meta", "signers")},
@@ -4755,7 +5368,9 @@ def certificate_generator():
  border-radius:8px;background:#fff;cursor:pointer;color:#222}
 .font-toggle[aria-pressed="true"]{background:#16265c;color:#fff;border-color:#16265c}
 .font-toggle.is-off{text-decoration:line-through;opacity:.55}
-#certFontStatus{font-size:13px;color:#555}
+.certificate [data-cert-key]{cursor:text}
+.certificate [data-cert-key]::selection{background:#ffe58a}
+.cert-swatch{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #999;cursor:pointer;margin:2px;padding:0}
 .font-size-tools{display:flex;gap:4px;align-items:center}
 .font-size-tools input{width:64px;padding:8px 6px;text-align:center}
 .font-size-tools .font-toggle{min-width:40px;padding:8px 10px}
@@ -4849,7 +5464,7 @@ def certificate_generator():
 }
 @media print{
  @page{size:11in 8.5in;margin:0}
- header,nav,footer,.admin-bar,.cert-controls,.footer-edit-wrap{display:none !important}
+ header,nav,footer,.admin-bar,.cert-controls,.footer-edit-wrap,#rcbcPlate{display:none !important}
  body{background:#fff !important}
  main{padding:0 !important;max-width:none !important}
  .certificate{box-shadow:none;margin:0;max-width:none;width:11in;height:8.49in;
@@ -4941,32 +5556,13 @@ A lang mi certificate kha <strong>Print / PDF ah Save</strong> khawh a si.</p>
 <option value="landscape" {{ 'selected' if form.orientation=='landscape' }}>Landscape (a phei)</option>
 <option value="portrait" {{ 'selected' if form.orientation=='portrait' }}>Portrait (a tung)</option>
 </select></div>
-<div class="full"><label>Text Font / Ca Font (computer chung i font hman khawh)</label>
-<div class="font-tools">
-<select id="certFontTarget" aria-label="Text thim">
-<option value="all">All text / Ca vialte</option>
-<option value="church">Church name</option>
-<option value="title">Title</option>
-<option value="presented">Presented text</option>
-<option value="recipient">Recipient name</option>
-<option value="reason">Reason</option>
-<option value="verse">Bible verse</option>
-<option value="meta">Location + Date</option>
-<option value="signers">Signers</option>
-</select>
-<select id="certFontSelect" aria-label="Font thim"></select>
-<button class="font-toggle" type="button" id="certBoldBtn" aria-pressed="false" title="Bold"><b>B</b></button>
-<button class="font-toggle" type="button" id="certItalicBtn" aria-pressed="false" title="Italic"><i>I</i></button>
-<span class="font-size-tools"><button class="font-toggle" type="button" id="certSizeMinus" title="Font size tlawm">A-</button><input type="number" id="certSizeInput" min="8" max="72" step="1" aria-label="Font size (px)"><span>px</span><button class="font-toggle" type="button" id="certSizePlus" title="Font size ngan">A+</button><button class="font-toggle" type="button" id="certSizeDefault" title="Default size">Default</button></span>
-<button class="btn" type="button" id="certLoadFonts">Computer font load</button>
-</div>
-<div id="certFontStatus">Text thim in font, Bold/Italic, font size (A-/A+ asiloah px) adjust tuah; Church name default in a ngan bik. Generate hmet; certificate a lang cang ahcun a thleng bak lai. Computer font vialte hmuh duh ahcun "Computer font load" hmet (Chrome/Edge ah permission a hal lai).</div>
+<div class="full"><p style="font-size:13px;color:#555;margin:4px 0">Font / size / Bold / Italic / Color: text box chungah cursor chiah — portable plate a chuak lai.</p>
 {% for k in ["church","title","presented","recipient","reason","verse","meta","signers"] %}
 <input type="hidden" name="font_{{ k }}" id="font_{{ k }}" value="{{ form['font_' + k] }}">
-<input type="hidden" name="bold_{{ k }}" id="bold_{{ k }}" value="{{ form['bold_' + k] }}">
-<input type="hidden" name="italic_{{ k }}" id="italic_{{ k }}" value="{{ form['italic_' + k] }}">
 <input type="hidden" name="size_{{ k }}" id="size_{{ k }}" value="{{ form['size_' + k] }}">
+<input type="hidden" name="color_{{ k }}" id="color_{{ k }}" value="{{ form['color_' + k] }}">
 {% endfor %}
+<input type="hidden" name="cert_ranges" id="cert_ranges" value="{{ form.cert_ranges }}">
 </div>
 <div><label>Custom Title (a hau ahcun)</label>
 <input name="custom_title" value="{{ form.custom_title }}" placeholder="Certificate of ..."></div>
@@ -5024,16 +5620,16 @@ function certDefaultSize(key){return CERT_DEFAULT_SIZES[certOrientation()][key];
 function certEffectiveSize(key){var v=parseInt(document.getElementById('size_'+key).value,10);return v?Math.max(8,Math.min(72,v)):certDefaultSize(key);}
 function certStyleState(key){
  return {font:document.getElementById('font_'+key).value,
-  bold:document.getElementById('bold_'+key).value,
-  italic:document.getElementById('italic_'+key).value,
-  size:document.getElementById('size_'+key).value};
+  size:document.getElementById('size_'+key).value,
+  color:document.getElementById('color_'+key).value};
 }
 function certApplyStyle(key){
  var st=certStyleState(key);
  document.querySelectorAll(CERT_FONT_SEL[key]).forEach(function(el){
   el.style.fontFamily=st.font?("'"+st.font+"',sans-serif"):'';
-  el.style.fontWeight=st.bold==='1'?'700':(st.bold==='0'?'400':'');
-  el.style.fontStyle=st.italic==='1'?'italic':(st.italic==='0'?'normal':'');
+  el.style.fontWeight='';
+  el.style.fontStyle='';
+  el.style.color=st.color||'';
   if(st.size){var sz=Math.max(8,Math.min(72,parseInt(st.size,10)||0));
    if(el.classList.contains('stitle')||el.classList.contains('cert-location')){sz=Math.max(8,sz-1);}
    el.style.fontSize=sz+'px';}else{el.style.fontSize='';}
@@ -5046,7 +5642,7 @@ function certSetStyle(key,field,value){
  certApplyStyle(key);
 }
 function certFillFonts(fonts){
- var sel=document.getElementById('certFontSelect');
+ var sel=document.getElementById('plateFontSelect');
  var keep=sel.value;
  sel.innerHTML='';
  var d=document.createElement('option');d.value='';d.textContent='Default (design font)';
@@ -5067,17 +5663,13 @@ function certFillFonts(fonts){
 function certSyncTools(){
  var target=document.getElementById('certFontTarget').value;
  var st=target==='all'?certStyleState('church'):certStyleState(target);
- var sel=document.getElementById('certFontSelect');
+ var sel=document.getElementById('plateFontSelect');
  sel.value=st.font;
  if(sel.value!==st.font){sel.value='';}
- var sizeInput=document.getElementById('certSizeInput');
+ var sizeInput=document.getElementById('plateSizeInput');
  if(target==='all'){sizeInput.value='';sizeInput.placeholder='All';}
  else{sizeInput.value=certEffectiveSize(target);sizeInput.placeholder='';}
- [['certBoldBtn',st.bold],['certItalicBtn',st.italic]].forEach(function(pair){
-  var b=document.getElementById(pair[0]);
-  b.setAttribute('aria-pressed',pair[1]==='1'?'true':'false');
-  b.classList.toggle('is-off',pair[1]==='0');
- });
+ certUpdateBIButtons();
 }
 function certToolChange(field,value){
  var target=document.getElementById('certFontTarget').value;
@@ -5085,34 +5677,247 @@ function certToolChange(field,value){
  keys.forEach(function(k){certSetStyle(k,field,value);});
  certSyncTools();
 }
-function certToggle(field){
- var target=document.getElementById('certFontTarget').value;
- var cur=target==='all'?certStyleState('church')[field]:certStyleState(target)[field];
- certToolChange(field,cur==='1'?'0':'1');
+var CERT_RANGES={};
+try{CERT_RANGES=JSON.parse(document.getElementById('cert_ranges').value||'{}')||{};}catch(e){CERT_RANGES={};}
+if(typeof CERT_RANGES!=='object'||Array.isArray(CERT_RANGES))CERT_RANGES={};
+var CERT_PLAIN={};
+var CERT_LAST_INPUT=null;
+var CERT_LAST_SOURCE='input';
+function certSaveRanges(){document.getElementById('cert_ranges').value=JSON.stringify(CERT_RANGES);}
+function certFlags(key,len){
+ var f=[],j;for(j=0;j<len;j++)f.push([0,0,'']);
+ (CERT_RANGES[key]||[]).forEach(function(seg){
+  if(!Array.isArray(seg))return;
+  var s=Math.max(0,Math.min(len,seg[0]|0)),e=Math.max(0,Math.min(len,seg[1]|0));
+  var b=(seg[2]===1||seg[2]===-1)?seg[2]:0;
+  var i=(seg[3]===1||seg[3]===-1)?seg[3]:0;
+  var c=(typeof seg[4]==='string'&&/^#[0-9a-fA-F]{6}$/.test(seg[4]))?seg[4].toLowerCase():'';
+  for(var k=s;k<e;k++)f[k]=[b,i,c];
+ });
+ return f;
 }
-document.getElementById('certFontTarget').addEventListener('change',certSyncTools);
-document.getElementById('certFontSelect').addEventListener('change',function(){
- certToolChange('font',this.value);
+function certStoreFlags(key,flags){
+ var segs=[],j=0;
+ while(j<flags.length){
+  var b=flags[j][0],i=flags[j][1],c=flags[j][2]||'',s=j;
+  while(j<flags.length&&flags[j][0]===b&&flags[j][1]===i&&(flags[j][2]||'')===c)j++;
+  if(b||i||c)segs.push([s,j,b,i,c]);
+ }
+ if(segs.length)CERT_RANGES[key]=segs;else delete CERT_RANGES[key];
+ certSaveRanges();
+}
+function certRenderKey(key){
+ document.querySelectorAll('.certificate [data-cert-key="'+key+'"]').forEach(function(el){
+  var text=(key in CERT_PLAIN)?CERT_PLAIN[key]:el.textContent;
+  var flags=certFlags(key,text.length);
+  el.textContent='';
+  var j=0;
+  while(j<text.length){
+   var b=flags[j][0],i=flags[j][1],c=flags[j][2]||'',s=j;
+   while(j<text.length&&flags[j][0]===b&&flags[j][1]===i&&(flags[j][2]||'')===c)j++;
+   var part=text.slice(s,j);
+   if(b||i||c){
+    var sp=document.createElement('span');
+    if(b===1)sp.style.fontWeight='800';
+    if(b===-1)sp.style.fontWeight='400';
+    if(i===1)sp.style.fontStyle='italic';
+    if(i===-1)sp.style.fontStyle='normal';
+    if(c)sp.style.color=c;
+    sp.textContent=part;el.appendChild(sp);
+   }else{el.appendChild(document.createTextNode(part));}
+  }
+ });
+ if(typeof fitRecipient==='function')fitRecipient();
+ if(typeof fitReason==='function')fitReason();
+}
+function certWordRange(text,pos){
+ pos=Math.max(0,Math.min(text.length,pos));
+ var s=pos,e=pos;
+ while(s>0&&!/\\s/.test(text[s-1]))s--;
+ while(e<text.length&&!/\\s/.test(text[e]))e++;
+ return [s,e];
+}
+function certTrimRange(text,s,e){
+ while(s<e&&/\\s/.test(text[s]))s++;
+ while(e>s&&/\\s/.test(text[e-1]))e--;
+ return [s,e];
+}
+function certInputKey(el){
+ if(!el||!el.name)return null;
+ var map={custom_title:'title',subtitle:'title',presented:'presented',
+  recipient:'recipient',reason:'reason',verse:'verse',location:'location'};
+ if(map[el.name])return map[el.name];
+ if(el.name==='signer_name'||el.name==='signer_title'){
+  var list=document.querySelectorAll('input[name="'+el.name+'"]');
+  return el.name+'_'+Array.prototype.indexOf.call(list,el);
+ }
+ return null;
+}
+function certTrackInput(el){
+ var key=certInputKey(el);
+ if(!key||typeof el.selectionStart!=='number')return;
+ CERT_LAST_INPUT={el:el,key:key,s:el.selectionStart,e:el.selectionEnd};
+ CERT_LAST_SOURCE='input';
+ certUpdateBIButtons();
+}
+document.addEventListener('select',function(ev){certTrackInput(ev.target);},true);
+document.addEventListener('focusin',function(ev){certTrackInput(ev.target);});
+document.addEventListener('keyup',function(ev){
+ if(certInputKey(ev.target))certTrackInput(ev.target);
 });
-document.getElementById('certBoldBtn').addEventListener('click',function(){certToggle('bold');});
-document.getElementById('certItalicBtn').addEventListener('click',function(){certToggle('italic');});
+document.addEventListener('input',function(ev){
+ var el=ev.target,key=certInputKey(el);
+ if(!key)return;
+ var old=el.getAttribute('data-cert-prev'),cur=el.value;
+ if(old===null){el.setAttribute('data-cert-prev',cur);return;}
+ if(old===cur)return;
+ el.setAttribute('data-cert-prev',cur);
+ if(el.name==='custom_title'){
+  var sub=document.querySelector('input[name="subtitle"]');
+  if(sub&&sub.value.trim())return;
+ }
+ var flags=certFlags(key,old.length);
+ var p=0;
+ while(p<old.length&&p<cur.length&&old[p]===cur[p])p++;
+ var sfx=0;
+ while(sfx<old.length-p&&sfx<cur.length-p&&
+       old[old.length-1-sfx]===cur[cur.length-1-sfx])sfx++;
+ var nf=flags.slice(0,p),j;
+ for(j=p;j<cur.length-sfx;j++)nf.push([0,0,'']);
+ nf=nf.concat(flags.slice(old.length-sfx));
+ certStoreFlags(key,nf);
+ if(cur){CERT_PLAIN[key]=cur;certRenderKey(key);}
+ certTrackInput(el);
+});
+function certPreviewSelection(){
+ var sel=window.getSelection();
+ if(!sel||!sel.rangeCount)return null;
+ var range=sel.getRangeAt(0);
+ var node=range.startContainer;
+ var el=node.nodeType===1?node:node.parentElement;
+ el=el&&el.closest?el.closest('[data-cert-key]'):null;
+ if(!el||!el.closest('.certificate'))return null;
+ function offset(container,off){
+  var total=0,n;
+  var walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+  while(n=walker.nextNode()){
+   if(n===container)return total+off;
+   total+=n.textContent.length;
+  }
+  return total;
+ }
+ var s=offset(range.startContainer,range.startOffset);
+ var endNode=range.endContainer;
+ var endEl=endNode.nodeType===1?endNode:endNode.parentElement;
+ endEl=endEl&&endEl.closest?endEl.closest('[data-cert-key]'):null;
+ var e=(endEl===el)?offset(range.endContainer,range.endOffset)
+                   :el.textContent.length;
+ if(e<s){var t=s;s=e;e=t;}
+ return {key:el.getAttribute('data-cert-key'),text:el.textContent,s:s,e:e};
+}
+document.addEventListener('selectionchange',function(){
+ if(certPreviewSelection()){CERT_LAST_SOURCE='preview';certUpdateBIButtons();}
+});
+function certCurrentSelection(){
+ if(CERT_LAST_SOURCE==='preview')return certPreviewSelection();
+ if(CERT_LAST_INPUT&&document.contains(CERT_LAST_INPUT.el)){
+  var el=CERT_LAST_INPUT.el;
+  if(el.name==='custom_title'){
+   var sub=document.querySelector('input[name="subtitle"]');
+   if(sub&&sub.value.trim()){
+    return {error:'Subtitle a lang mi a si — subtitle chungah word thim tuah.'};
+   }
+  }
+  return {key:CERT_LAST_INPUT.key,text:el.value,
+   s:(typeof el.selectionStart==='number'?el.selectionStart:CERT_LAST_INPUT.s),
+   e:(typeof el.selectionEnd==='number'?el.selectionEnd:CERT_LAST_INPUT.e),
+   el:el};
+ }
+ return certPreviewSelection();
+}
+function certSelectionRange(sel){
+ var s=sel.s,e=sel.e;
+ if(s===e){var w=certWordRange(sel.text,s);s=w[0];e=w[1];}
+ return certTrimRange(sel.text,s,e);
+}
+function certUpdateBIButtons(){
+ var boldBtn=document.getElementById('plateBoldBtn');
+ var italicBtn=document.getElementById('plateItalicBtn');
+ if(!boldBtn||!italicBtn)return;
+ var sel=certCurrentSelection(),on=[false,false];
+ if(sel&&!sel.error){
+  var r=certSelectionRange(sel);
+  if(r[0]<r[1]){
+   var flags=certFlags(sel.key,sel.text.length);
+   on=[true,true];
+   for(var j=r[0];j<r[1];j++){
+    if(flags[j][0]!==1)on[0]=false;
+    if(flags[j][1]!==1)on[1]=false;
+   }
+  }
+ }
+ boldBtn.setAttribute('aria-pressed',on[0]?'true':'false');
+ italicBtn.setAttribute('aria-pressed',on[1]?'true':'false');
+ boldBtn.classList.remove('is-off');
+ italicBtn.classList.remove('is-off');
+}
+function certToggle(field){
+ var idx=field==='bold'?0:1;
+ var status=document.getElementById('plateStatus');
+ var sel=certCurrentSelection();
+ if(!sel){
+  status.textContent='Select word first — certificate text chungah word thim hmasa tuah, cun B/I hmet.';
+  return;
+ }
+ if(sel.error){status.textContent=sel.error;return;}
+ var r=certSelectionRange(sel),s=r[0],e=r[1];
+ if(s>=e){
+  status.textContent='Select word first — word cungah cursor chiah asiloah word thim tuah.';
+  return;
+ }
+ var flags=certFlags(sel.key,sel.text.length);
+ var allOn=true,j;
+ for(j=s;j<e;j++)if(flags[j][idx]!==1)allOn=false;
+ var val=allOn?-1:1;
+ for(j=s;j<e;j++)flags[j][idx]=val;
+ certStoreFlags(sel.key,flags);
+ CERT_PLAIN[sel.key]=sel.text;
+ certRenderKey(sel.key);
+ status.textContent=(field==='bold'?'Bold':'Italic')+(allOn?' off: ':' on: ')
+  +'"'+sel.text.slice(s,e)+'" lawng a thleng cang. Sentence a dang a thleng lo.';
+ certUpdateBIButtons();
+}
+var CERT_TYPE_SEL=document.querySelector('select[name="cert_type"]');
+if(CERT_TYPE_SEL)CERT_TYPE_SEL.addEventListener('change',function(){
+ var reason=document.querySelector('textarea[name="reason"]');
+ if(reason&&!reason.value.trim())delete CERT_RANGES.reason;
+ var sub=document.querySelector('input[name="subtitle"]');
+ var cus=document.querySelector('input[name="custom_title"]');
+ if(sub&&cus&&!sub.value.trim()&&!cus.value.trim())delete CERT_RANGES.title;
+ certSaveRanges();
+});
+document.querySelectorAll('input[name],textarea[name]').forEach(function(el){
+ if(certInputKey(el))el.setAttribute('data-cert-prev',el.value);
+});
+var CERT_FORM=document.querySelector('form.cert-form');
+if(CERT_FORM)CERT_FORM.addEventListener('submit',function(){
+ document.querySelectorAll('input[name],textarea[name]').forEach(function(el){
+  if(certInputKey(el)&&el.value!==el.value.trim()){
+   el.value=el.value.trim();
+   el.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+ });
+});
+document.getElementById('certFontTarget').addEventListener('change',certSyncTools);
 function certAdjustSize(delta){
  var target=document.getElementById('certFontTarget').value;
  var keys=target==='all'?CERT_FONT_KEYS:[target];
  keys.forEach(function(k){certSetStyle(k,'size',String(Math.max(8,Math.min(72,certEffectiveSize(k)+delta))));});
  certSyncTools();
 }
-document.getElementById('certSizeMinus').addEventListener('click',function(){certAdjustSize(-1);});
-document.getElementById('certSizePlus').addEventListener('click',function(){certAdjustSize(1);});
-document.getElementById('certSizeDefault').addEventListener('click',function(){certToolChange('size','');});
-document.getElementById('certSizeInput').addEventListener('change',function(){
- if(this.value===''){certToolChange('size','');return;}
- var v=Math.max(8,Math.min(72,parseInt(this.value,10)||8));
- certToolChange('size',String(v));
-});
 document.querySelector('select[name="orientation"]').addEventListener('change',certSyncTools);
-document.getElementById('certLoadFonts').addEventListener('click',async function(){
- var status=document.getElementById('certFontStatus');
+async function certLoadFonts(){
+ var status=document.getElementById('plateStatus');
  if(!window.queryLocalFonts){
   status.textContent='Hi browser nih computer font list a pek lo (Safari/Firefox). A cung i font list in thim khawh a si; Chrome/Edge ahcun computer font vialte load khawh a si.';
   return;
@@ -5127,14 +5932,87 @@ document.getElementById('certLoadFonts').addEventListener('click',async function
  }catch(e){
   status.textContent='Computer font load a ngah lo (permission pek lo). A cung i font list in thim khawh a si.';
  }
-});
+}
+
+
+/* Font color: selected word a um ah selected lawng, a um lo ah element pum */
+function certApplyColor(color){
+ var status=document.getElementById('plateStatus');
+ var sel=certCurrentSelection();
+ if(sel&&!sel.error&&sel.s!==sel.e){
+  var r=certTrimRange(sel.text,sel.s,sel.e);
+  if(r[0]<r[1]){
+   var flags=certFlags(sel.key,sel.text.length);
+   for(var j=r[0];j<r[1];j++)flags[j][2]=color||'';
+   certStoreFlags(sel.key,flags);
+   CERT_PLAIN[sel.key]=sel.text;certRenderKey(sel.key);
+   status.textContent='Color '+(color||'default')+': "'+sel.text.slice(r[0],r[1])+'" lawng a thleng cang.';
+   return;
+  }
+ }
+ certToolChange('color',color||'');
+ status.textContent='Color '+(color||'default')+' cu thim mi text pum ah a thleng cang. Word lawng thlen duh ah word thim hmasa tuah.';
+}
+/* Shared portable plate (BASE) he fonh: cert mode hook lawng */
+var CERT_PLATE_MODE=false;
+function certPlateTargetFor(key){
+ var map={church:'church',title:'title',presented:'presented',recipient:'recipient',
+  reason:'reason',verse:'verse',location:'meta',date:'meta'};
+ if(map[key])return map[key];
+ if(key&&key.indexOf('signer_')===0)return 'signers';
+ return null;
+}
+function certPlateActivate(key){
+ CERT_PLATE_MODE=true;
+ document.getElementById('certFontTarget').style.display='';
+ var t=certPlateTargetFor(key);
+ if(t){document.getElementById('certFontTarget').value=t;}
+ certSyncTools();
+}
+window.RCBC_PLATE_HOOKS={
+ isCertField:function(el){return !!certInputKey(el);},
+ isCertActive:function(){return CERT_PLATE_MODE;},
+ deactivate:function(){CERT_PLATE_MODE=false;
+  document.getElementById('certFontTarget').style.display='none';},
+ onFocus:function(el){certTrackInput(el);certPlateActivate(certInputKey(el));},
+ onPreview:function(el){CERT_LAST_SOURCE='preview';
+  certPlateActivate(el.getAttribute('data-cert-key'));certUpdateBIButtons();},
+ previewSelection:certPreviewSelection,
+ toggle:certToggle,
+ toolChange:certToolChange,
+ adjustSize:certAdjustSize,
+ applyColor:certApplyColor,
+ loadFonts:certLoadFonts
+};
 certFillFonts(CERT_FALLBACK_FONTS);
 certSyncTools();
 CERT_FONT_KEYS.forEach(certApplyStyle);
 function removeSigner(btn){
  var box=document.getElementById('signerRows');
- if(box.children.length>1){btn.parentElement.remove();}
- else{btn.parentElement.querySelectorAll('input').forEach(function(i){i.value='';});}
+ var row=btn.parentElement;
+ var idx=Array.prototype.indexOf.call(box.children,row);
+ if(box.children.length>1){
+  row.remove();
+  ['signer_name_','signer_title_'].forEach(function(pre){
+   [CERT_RANGES,CERT_PLAIN].forEach(function(store){
+    var moved={};
+    Object.keys(store).forEach(function(k){
+     if(k.indexOf(pre)===0){
+      var n=parseInt(k.slice(pre.length),10);
+      if(n>idx)moved[pre+(n-1)]=store[k];
+      delete store[k];
+     }
+    });
+    Object.assign(store,moved);
+   });
+  });
+  certSaveRanges();
+ }else{
+  row.querySelectorAll('input').forEach(function(i){i.value='';});
+  delete CERT_RANGES['signer_name_'+idx];
+  delete CERT_RANGES['signer_title_'+idx];
+  certSaveRanges();
+ }
 }
 </script>
 <div class="full"><button class="btn" type="submit">Generate Certificate</button></div>
@@ -5144,18 +6022,18 @@ function removeSigner(btn){
 <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
 <div class="certificate design-{{ cert.design }}{% if cert.orientation=='portrait' %} portrait{% endif %}">
 <img class="cert-watermark" src="/church-logo" alt="" onerror="this.style.display='none'">
-<div class="church-name" style="{{ cert.styles.church }}">RALEIGH CHIN BAPTIST CHURCH</div>
-<div class="cert-title" style="{{ cert.styles.title }}">{{ cert.subtitle or cert.title }}</div>
-<div class="presented" style="{{ cert.styles.presented }}">{{ cert.presented }}</div>
-<div class="recipient" style="{{ cert.styles.recipient }}">{{ cert.recipient }}</div>
-{% if cert.reason %}<div class="reason" style="{{ cert.styles.reason }}">{{ cert.reason }}</div>{% endif %}
-{% if cert.verse %}<div class="verse" style="{{ cert.styles.verse }}">&ldquo;{{ cert.verse }}&rdquo;</div>{% endif %}
-{% if cert.location %}<div class="cert-meta cert-location" style="{{ cert.styles.meta }}">{{ cert.location }}</div>{% endif %}
-<div class="cert-meta cert-date" style="{{ cert.styles.meta }}">{{ cert.date_text }}</div>
+<div class="church-name" data-cert-key="church" style="{{ cert.styles.church }}">{{ cert.rich.church }}</div>
+<div class="cert-title" data-cert-key="title" style="{{ cert.styles.title }}">{{ cert.rich.title }}</div>
+<div class="presented" data-cert-key="presented" style="{{ cert.styles.presented }}">{{ cert.rich.presented }}</div>
+<div class="recipient" data-cert-key="recipient" style="{{ cert.styles.recipient }}">{{ cert.rich.recipient }}</div>
+{% if cert.reason %}<div class="reason" data-cert-key="reason" style="{{ cert.styles.reason }}">{{ cert.rich.reason }}</div>{% endif %}
+{% if cert.verse %}<div class="verse" style="{{ cert.styles.verse }}">&ldquo;<span data-cert-key="verse">{{ cert.rich.verse }}</span>&rdquo;</div>{% endif %}
+{% if cert.location %}<div class="cert-meta cert-location" data-cert-key="location" style="{{ cert.styles.meta }}">{{ cert.rich.location }}</div>{% endif %}
+<div class="cert-meta cert-date" data-cert-key="date" style="{{ cert.styles.meta }}">{{ cert.rich.date }}</div>
 <div class="signers{% if cert.signers|length == 3 %} signers-3{% endif %}{% if cert.signers|length >= 4 %} signers-many{% endif %}"{% if cert.signers|length >= 4 %} style="grid-template-rows:repeat({{ (cert.signers|length + 1) // 2 }},auto)"{% endif %}>
 {% for s in cert.signers %}
-<div class="signer"><div class="line"><div class="sname" style="{{ cert.styles.signers }}">{{ s.name or '&nbsp;'|safe }}</div>
-<div class="stitle" style="{{ cert.styles.signers }}">{{ s.title }}</div></div></div>
+<div class="signer"><div class="line"><div class="sname" data-cert-key="signer_name_{{ loop.index0 }}" style="{{ cert.styles.signers }}">{{ cert.signer_rich[loop.index0].name }}</div>
+<div class="stitle" data-cert-key="signer_title_{{ loop.index0 }}" style="{{ cert.styles.signers }}">{{ cert.signer_rich[loop.index0].title }}</div></div></div>
 {% endfor %}
 </div>
 </div>
@@ -5214,16 +6092,16 @@ def directory():
     if request.method == "POST" and not is_admin():
         return redirect(url_for("login", next=request.path))
     if request.method == "POST":
-        name = request.form.get("name", "").strip()
+        name = _rich_form("name")
         if name:
             sql = ("INSERT INTO members "
                    "(name, address, phone, family, family_members, note) "
                    "VALUES (?,?,?,?,?,?)")
-            params = (name, request.form.get("address", "").strip(),
-                      request.form.get("phone", "").strip(),
-                      request.form.get("family", "").strip(),
+            params = (name, _rich_form("address"),
+                      _rich_form("phone"),
+                      _rich_form("family"),
                       _family_members_from_form(),
-                      request.form.get("note", "").strip())
+                      _rich_form("note"))
             try:
                 db.execute(sql, params)
                 db.commit()
@@ -5267,7 +6145,7 @@ def directory():
 {% if q %}<a href="/directory">Clear</a>{% endif %}</form>
 <p>{{ rows|length }} entries</p></div>
 <div class="card">{% if rows %}<table><tr><th>Name / Min</th><th>Address</th><th>Phone</th><th>Family</th><th>Family Members / Chungtel Min</th><th>Note</th>{% if is_admin %}<th></th>{% endif %}</tr>
-{% for r in rows %}<tr><td>{{ r.name }}</td><td>{{ r.address }}</td><td>{{ r.phone }}</td><td>{{ r.family }}</td><td>{% if r.members_list %}<ol class="member-list">{% for m in r.members_list %}<li>{{ m }}</li>{% endfor %}</ol><span class="member-count">{{ r.members_list|length }} members</span>{% else %}<span class="empty">-</span>{% endif %}</td><td>{{ r.note }}</td>
+{% for r in rows %}<tr><td>{{ r.name|rich }}</td><td>{{ r.address|rich }}</td><td>{{ r.phone|rich }}</td><td>{{ r.family|rich }}</td><td>{% if r.members_list %}<ol class="member-list">{% for m in r.members_list %}<li>{{ m|rich }}</li>{% endfor %}</ol><span class="member-count">{{ r.members_list|length }} members</span>{% else %}<span class="empty">-</span>{% endif %}</td><td>{{ r.note|rich }}</td>
 {% if is_admin %}<td><a href="/directory/edit/{{ r.id }}">Edit</a><form method="post" action="/directory/delete/{{ r.id }}" onsubmit="return confirm('Delete?')"><button type="submit">Delete</button></form></td>{% endif %}</tr>{% endfor %}</table>
 {% else %}<p class="empty">Directory ah min a um rih lo.{% if is_admin %} A tanglei form in thar chiah khawh a si.{% endif %}</p>{% endif %}</div>
 {% if is_admin %}<div class="card"><h3>Add New / Thar Chiah</h3><form method="post">
@@ -5296,7 +6174,7 @@ def delete_member(member_id):
 
 DIRECTORY_EDIT_HTML = """
 <h2>Edit Directory / Directory Remh</h2>
-<div class="card"><h3>{{ member.name }}</h3>
+<div class="card"><h3>{{ member.name|rich }}</h3>
 <form method="post">
 <label>Name / Min *</label>
 <input name="name" required value="{{ member.name }}">
@@ -5334,15 +6212,15 @@ def edit_member(member_id):
     if row is None:
         return redirect(url_for("directory"))
     if request.method == "POST":
-        name = request.form.get("name", "").strip()
+        name = _rich_form("name")
         if name:
             sql = ("UPDATE members SET name=?, address=?, phone=?, "
                    "family=?, family_members=?, note=? WHERE id=?")
-            params = (name, request.form.get("address", "").strip(),
-                      request.form.get("phone", "").strip(),
-                      request.form.get("family", "").strip(),
+            params = (name, _rich_form("address"),
+                      _rich_form("phone"),
+                      _rich_form("family"),
                       _family_members_from_form(),
-                      request.form.get("note", "").strip(), member_id)
+                      _rich_form("note"), member_id)
             try:
                 db.execute(sql, params)
                 db.commit()
@@ -5366,7 +6244,7 @@ def event_page(title, active, category, heading):
     if request.method == "POST" and not is_admin():
         return redirect(url_for("login", next=request.path))
     if request.method == "POST":
-        ev_title = request.form.get("title", "").strip()
+        ev_title = _rich_form("title")
         ev_date = request.form.get("date", "").strip()
         if not ev_date:
             ev_date = date.today().isoformat()
@@ -5374,9 +6252,9 @@ def event_page(title, active, category, heading):
             sql = ("INSERT INTO events (category, date, title, time, place, note) "
                    "VALUES (?,?,?,?,?,?)")
             params = (category, ev_date, ev_title,
-                      request.form.get("time", "").strip(),
-                      request.form.get("place", "").strip(),
-                      request.form.get("note", "").strip())
+                      _rich_form("time"),
+                      _rich_form("place"),
+                      _rich_form("note"))
             try:
                 db.execute(sql, params)
                 db.commit()
@@ -5496,12 +6374,12 @@ Department na duh mi thim law a calendar le a event pawl a lang lai.</p></div>
 <table class="cal"><tr><th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th></tr>
 {% for week in cal.weeks %}<tr>{% for d in week %}
 {% if d is none %}<td class="empty"></td>{% else %}<td><strong>{{ d.day }}</strong>
-{% for ev in d.events %}<div class="ev">{{ ev.title }}{% if ev.time %}<br>{{ ev.time }}{% endif %}{% if ev.note %}<br><em>{{ ev.note }}</em>{% endif %}</div>{% endfor %}</td>{% endif %}
+{% for ev in d.events %}<div class="ev">{{ ev.title|rich }}{% if ev.time %}<br>{{ ev.time|rich }}{% endif %}{% if ev.note %}<br><em>{{ ev.note|rich }}</em>{% endif %}</div>{% endfor %}</td>{% endif %}
 {% endfor %}</tr>{% endfor %}</table></div>
 <div class="card"><h3>A Biapi mi Ni / Important Days - {{ cal.month_name }} {{ cal.year }}</h3>
 {% if month_events %}<div class="table-wrap"><table>
 <tr><th>Ni / Date</th><th>Department</th><th>Event</th><th>Caan / Time</th><th>Hmun / Place</th></tr>
-{% for ev in month_events %}<tr><td>{{ ev.date }}</td><td>{{ ev.dept }}</td><td>{{ ev.title }}</td><td>{{ ev.time }}</td><td>{{ ev.place }}</td></tr>
+{% for ev in month_events %}<tr><td>{{ ev.date }}</td><td>{{ ev.dept }}</td><td>{{ ev.title|rich }}</td><td>{{ ev.time|rich }}</td><td>{{ ev.place|rich }}</td></tr>
 {% endfor %}</table></div>
 {% else %}<p class="empty">{{ cal.month_name }} ah event a um rih lo.</p>{% endif %}</div>
 """ + BASE_FOOT
@@ -5532,13 +6410,13 @@ LEADERS_PAGE_HTML = """
 <h2>Church Leaders / Khrihfabu Hruaitu</h2>
 {% if leaders %}<div class="grid">{% for p in leaders %}
 <div class="card leader-card">
-{% if p.has_photo and p.id %}<img class="leader-photo" src="/leader-photo/{{ p.id }}" alt="{{ p.name }}">
+{% if p.has_photo and p.id %}<img class="leader-photo" src="/leader-photo/{{ p.id }}" alt="{{ p.name|plain }}">
 {% else %}<div class="leader-placeholder">{{ p.initial }}</div>{% endif %}
-<h3>{{ p.name }}</h3>
-{% if p.position %}<p><strong>{{ p.position }}</strong></p>{% endif %}
-{% if p.phone %}<p>Phone: {{ p.phone }}</p>{% endif %}
+<h3>{{ p.name|rich }}</h3>
+{% if p.position %}<p><strong>{{ p.position|rich }}</strong></p>{% endif %}
+{% if p.phone %}<p>Phone: {{ p.phone|rich }}</p>{% endif %}
 {% if p.email %}<p>Email: {{ p.email }}</p>{% endif %}
-{% if p.bio %}<p style="white-space:pre-line">{{ p.bio }}</p>{% endif %}
+{% if p.bio %}<p style="white-space:pre-line">{{ p.bio|rich }}</p>{% endif %}
 {% if is_admin and p.id %}<div class="leader-actions"><a href="/church-leaders/edit/{{ p.id }}">Edit</a>
 <form method="post" action="/church-leaders/delete/{{ p.id }}" onsubmit="return confirm('Hi leader hi delete duh taktak maw?')"><button type="submit">Delete</button></form></div>
 <details class="edit-box"><summary>Edit / Remh (hitta zong)</summary>
@@ -5582,10 +6460,10 @@ a tlau lai lo. Photo cu JPG, PNG, WebP, GIF, 8 MB tlun lo ding.</p>
 LEADER_EDIT_HTML = """
 <h2>Edit Leader / Leader Remh</h2>
 <div class="card leader-card">
-{% if leader.has_photo %}<img class="leader-photo" src="/leader-photo/{{ leader.id }}" alt="{{ leader.name }}">
+{% if leader.has_photo %}<img class="leader-photo" src="/leader-photo/{{ leader.id }}" alt="{{ leader.name|plain }}">
 {% else %}<div class="leader-placeholder">{{ leader.initial }}</div>{% endif %}
-<h3>{{ leader.name }}</h3>
-{% if leader.position %}<p><strong>{{ leader.position }}</strong></p>{% endif %}
+<h3>{{ leader.name|rich }}</h3>
+{% if leader.position %}<p><strong>{{ leader.position|rich }}</strong></p>{% endif %}
 </div>
 <div class="card"><h3>Leader Remh / Edit Leader</h3>
 <form method="post" enctype="multipart/form-data">
@@ -5730,8 +6608,8 @@ def church_news():
     if request.method == "POST" and not is_admin():
         return redirect(url_for("login", next=request.path))
     if request.method == "POST":
-        title = request.form.get("title", "").strip()
-        body = request.form.get("body", "").strip()
+        title = _rich_form("title")
+        body = _rich_form("body")
         news_date = request.form.get("date", "").strip()
         if not news_date:
             news_date = date.today().isoformat()
@@ -5753,9 +6631,9 @@ def church_news():
     html = BASE_HEAD + """
 <h2>Church News / Khrihfabu thawng</h2>
 {% if news %}{% for n in news %}
-<div class="card"><h3>{{ n.title }}</h3>
+<div class="card"><h3>{{ n.title|rich }}</h3>
 {% if n.date %}<p><small>{{ n.date }}</small></p>{% endif %}
-<p style="white-space:pre-line">{{ n.body }}</p>
+<p style="white-space:pre-line">{{ n.body|rich }}</p>
 {% if is_admin %}<form method="post" action="/church-news/delete/{{ n.id }}"
 onsubmit="return confirm('Hi thawng thar hi delete duh taktak maw?')">
 <button type="submit">Delete</button></form>{% endif %}</div>
@@ -5772,12 +6650,12 @@ onsubmit="return confirm('Hi thawng thar hi delete duh taktak maw?')">
 <button class="btn" type="submit">Add News / Thawng Thar Chiah</button>
 </form></div>{% endif %}
 <div class="card"><h3>Church Activity Pictures / Khrihfabu Cawlcanghnak Hmanthlak</h3>
-{% if gallery_albums %}{% for a in gallery_albums %}<h4 class="album-title">{{ a.name }} <span class="album-count">({{ a.photos|length }})</span></h4><div class="gallery">{% for g in a.photos %}<figure class="g-item"><a href="/gallery-photo/{{ g.id }}" target="_blank"><img src="/gallery-photo/{{ g.id }}" alt="{{ g.caption }}" loading="lazy"></a>{% if g.caption %}<figcaption>{{ g.caption }}</figcaption>{% endif %}{% if is_admin %}<form method="post" action="/gallery/delete/{{ g.id }}" onsubmit="return confirm('Hi hmanthlak hi delete duh taktak maw?')"><button type="submit">Delete</button></form>{% endif %}</figure>{% endfor %}</div>{% endfor %}
+{% if gallery_albums %}{% for a in gallery_albums %}<h4 class="album-title">{{ a.name|rich }} <span class="album-count">({{ a.photos|length }})</span></h4><div class="gallery">{% for g in a.photos %}<figure class="g-item"><a href="/gallery-photo/{{ g.id }}" target="_blank"><img src="/gallery-photo/{{ g.id }}" alt="{{ g.caption|plain }}" loading="lazy"></a>{% if g.caption %}<figcaption>{{ g.caption|rich }}</figcaption>{% endif %}{% if is_admin %}<form method="post" action="/gallery/delete/{{ g.id }}" onsubmit="return confirm('Hi hmanthlak hi delete duh taktak maw?')"><button type="submit">Delete</button></form>{% endif %}</figure>{% endfor %}</div>{% endfor %}
 {% else %}<p class="empty">Hmanthlak a um rih lo.{% if is_admin %} A tanglei form in activity hmanthlak upload.{% endif %}</p>{% endif %}
 {% if is_admin %}<form method="post" enctype="multipart/form-data" action="/gallery/upload" style="margin-top:12px">
 <label>Album - a thar ser duh ah a min thar tial; a um cang mi album ah chap duh ah a min kha thim/tial</label>
 <input name="album" list="album-list" placeholder="e.g. 2026 Church Picnic">
-<datalist id="album-list">{% for n in album_names %}<option value="{{ n }}">{% endfor %}</datalist>
+<datalist id="album-list">{% for n in album_names %}<option value="{{ n|plain }}">{% endfor %}</datalist>
 <label>Pictures - voikhat ah tampi thim khawh a si (JPG, PNG, WebP, GIF, pakhat 8 MB tlun lo)</label>
 <input name="photo" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" required>
 <label>Caption / Hmanthlak kong (duh ahcun - hi voikhat upload mi vialte caah)</label>
@@ -5785,7 +6663,7 @@ onsubmit="return confirm('Hi thawng thar hi delete duh taktak maw?')">
 <button class="btn" type="submit">Upload Pictures / Hmanthlak Thunh</button></form>{% endif %}</div>
 <div class="card"><h3>RCBC YouTube</h3>
 {% if youtube_channel %}<p><a class="btn yt-btn" href="{{ youtube_channel }}" target="_blank" rel="noopener">&#9654; RCBC YouTube Channel</a></p>{% endif %}
-{% if videos %}{% for v in videos %}<div class="video-box"><p><strong>{{ v.title }}</strong></p><div class="video-wrap"><iframe src="https://www.youtube-nocookie.com/embed/{{ v.video_id }}" title="{{ v.title }}" loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>{% if is_admin %}<form method="post" action="/videos/delete/{{ v.id }}" onsubmit="return confirm('Hi video hi delete duh taktak maw?')" style="margin-top:8px"><button type="submit">Delete</button></form>{% endif %}</div>{% endfor %}
+{% if videos %}{% for v in videos %}<div class="video-box"><p><strong>{{ v.title|rich }}</strong></p><div class="video-wrap"><iframe src="https://www.youtube-nocookie.com/embed/{{ v.video_id }}" title="{{ v.title|plain }}" loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>{% if is_admin %}<form method="post" action="/videos/delete/{{ v.id }}" onsubmit="return confirm('Hi video hi delete duh taktak maw?')" style="margin-top:8px"><button type="submit">Delete</button></form>{% endif %}</div>{% endfor %}
 {% else %}<p class="empty">Video a um rih lo.{% if is_admin %} A tanglei form in YouTube video link chiah.{% endif %}</p>{% endif %}
 {% if is_admin %}<form method="post" action="/youtube-channel">
 <label>YouTube Channel Link</label>
@@ -5901,8 +6779,8 @@ def youtube_video_id(url):
 @app.route("/gallery/upload", methods=["POST"])
 @login_required
 def gallery_upload():
-    album = request.form.get("album", "").strip()
-    caption = request.form.get("caption", "").strip()
+    album = _rich_form("album")
+    caption = _rich_form("caption")
     db = get_db()
     saved = 0
     for f in request.files.getlist("photo"):
@@ -5962,7 +6840,7 @@ def videos_add():
         db.execute(
             "INSERT INTO videos (title, url, video_id, created) "
             "VALUES (?,?,?,?)",
-            (request.form.get("title", "").strip() or "RCBC Video",
+            (_rich_form("title") or "RCBC Video",
              url, vid, date.today().isoformat()),
         )
         db.commit()
@@ -6230,7 +7108,7 @@ def backup_restore():
 @login_required
 def footer_text_save():
     _set_setting("footer_text",
-                 request.form.get("footer_text", "").strip())
+                 _rich_form("footer_text"))
     return redirect(request.referrer or url_for("home"))
 
 
@@ -6240,11 +7118,11 @@ def about():
         if not is_admin():
             return redirect(url_for("login", next=request.path))
         _set_setting("about_text",
-                     request.form.get("about_text", "").strip())
+                     _rich_form("about_text"))
         return redirect(url_for("about"))
     html = BASE_HEAD + """
 <h2>About Us / Kan Khrihfabu Kong</h2>
-<div class="card"><div style="white-space:pre-line;font-size:17px;line-height:1.75">{{ about_text }}</div></div>
+<div class="card"><div style="white-space:pre-line;font-size:17px;line-height:1.75">{{ about_text|rich }}</div></div>
 <div class="card"><h3>Connect With Us</h3>
 <p>Khrihfabu thawng le pumhnak video pawl cu kan Facebook le Instagram ah zoh khawh a si.</p>
 {% if social.facebook or social.instagram %}<div class="social-btns">
@@ -6297,9 +7175,9 @@ def about():
 SCRIPTURES_HTML = """
 <h2>Pathian Bia / Thawngtha Bia</h2>
 {% if scriptures %}{% for sc in scriptures %}
-<div class="card"><h3>{{ sc.title }}</h3>
+<div class="card"><h3>{{ sc.title|rich }}</h3>
 {% if sc.date %}<p><small>{{ sc.date }}</small></p>{% endif %}
-<div class="scripture-body">{{ sc.body }}</div>
+<div class="scripture-body">{{ sc.body|rich }}</div>
 {% if is_admin %}<div class="leader-actions"><a href="/pathian-bia/edit/{{ sc.id }}">Edit</a>
 <form method="post" action="/pathian-bia/delete/{{ sc.id }}" onsubmit="return confirm('Hi Pathian bia hi delete duh taktak maw?')"><button type="submit">Delete</button></form></div>
 <details class="edit-box"><summary>Edit / Remh (hitta zong)</summary>
@@ -6346,12 +7224,12 @@ def pathian_bia():
     if request.method == "POST" and not is_admin():
         return redirect(url_for("login", next=request.path))
     if request.method == "POST":
-        title = request.form.get("title", "").strip()
+        title = _rich_form("title")
         if title:
             sc_date = request.form.get("date", "").strip() \
                 or date.today().isoformat()
             sql = "INSERT INTO scriptures (title, body, date) VALUES (?,?,?)"
-            params = (title, request.form.get("body", "").strip(), sc_date)
+            params = (title, _rich_form("body"), sc_date)
             try:
                 db.execute(sql, params)
                 db.commit()
@@ -6380,11 +7258,11 @@ def edit_scripture(sc_id):
     if row is None:
         return redirect(url_for("pathian_bia"))
     if request.method == "POST":
-        title = request.form.get("title", "").strip()
+        title = _rich_form("title")
         if title:
             db.execute(
                 "UPDATE scriptures SET title=?, body=?, date=? WHERE id=?",
-                (title, request.form.get("body", "").strip(),
+                (title, _rich_form("body"),
                  request.form.get("date", "").strip(), sc_id))
             db.commit()
         return redirect(url_for("pathian_bia"))
@@ -6411,8 +7289,8 @@ def delete_scripture(sc_id):
 CAAN_HTML = """
 <h2>Caan Ngeitu / Service Duty Roster</h2>
 <div class="card"><h3>Pumhnak Caan / Service Times</h3>
-<p><strong>Friday Zan Pumhnak:</strong> {{ times.friday_time }}<br>
-<strong>Sunday Pumhnak:</strong> {{ times.sunday_time }}</p>
+<p><strong>Friday Zan Pumhnak:</strong> {{ times.friday_time|rich }}<br>
+<strong>Sunday Pumhnak:</strong> {{ times.sunday_time|rich }}</p>
 {% if is_admin %}<details class="edit-box"><summary>Caan Thlen / Edit Times</summary>
 <form method="post" action="/service-times">
 <label>Friday Pumhnak Caan / Friday Service Time</label>
@@ -6426,11 +7304,11 @@ CAAN_HTML = """
 <datalist id="duty-roles">{% for r in duty_roles %}<option value="{{ r }}">{% endfor %}</datalist>
 {% if services %}{% for sv in services %}
 <div class="card">
-<div class="duty-head"><h3>{{ sv.service_date }}{% if sv.title %} - {{ sv.title }}{% endif %}{% if sv.service_time %} &middot; {{ sv.service_time }}{% endif %}</h3></div>
+<div class="duty-head"><h3>{{ sv.service_date }}{% if sv.title %} - {{ sv.title|rich }}{% endif %}{% if sv.service_time %} &middot; {{ sv.service_time|rich }}{% endif %}</h3></div>
 {% if sv['items'] %}<table class="duty-table">
-{% for it in sv['items'] %}<tr><td>{{ it.role }}</td><td>{{ it.person }}</td></tr>{% endfor %}
+{% for it in sv['items'] %}<tr><td>{{ it.role|rich }}</td><td>{{ it.person|rich }}</td></tr>{% endfor %}
 </table>{% else %}<p class="empty">Hi pumhnak ah rian tlar a um rih lo.</p>{% endif %}
-{% if sv.note %}<p style="white-space:pre-line">{{ sv.note }}</p>{% endif %}
+{% if sv.note %}<p style="white-space:pre-line">{{ sv.note|rich }}</p>{% endif %}
 {% if is_admin %}<div class="leader-actions"><a href="/caan-ngeitu/edit/{{ sv.id }}">Edit</a>
 <form method="post" action="/caan-ngeitu/delete/{{ sv.id }}" onsubmit="return confirm('Hi pumhnak hi delete duh taktak maw?')"><button type="submit">Delete</button></form></div>
 <details class="edit-box" open><summary>Quick Edit - Min Thlen Colh / Edit Names &amp; Save</summary>
@@ -6438,7 +7316,7 @@ CAAN_HTML = """
 <label>Date / Ni *</label><input name="service_date" type="date" value="{{ sv.service_date }}" required>
 <label>Title / Pumhnak Lu *</label><input name="title" required value="{{ sv.title }}" placeholder="e.g. Sunday Pumhnak / Friday zan Pumhnak">
 <label>Pumhnak Phun / Service Type</label>
-<select name="service_type"><option value="">-- Thim / Choose --</option><option value="friday" {% if sv.service_type=='friday' %}selected{% endif %}>Friday Zan - {{ times.friday_time }}</option><option value="sunday" {% if sv.service_type=='sunday' %}selected{% endif %}>Sunday - {{ times.sunday_time }}</option><option value="other" {% if sv.service_type=='other' %}selected{% endif %}>Other</option></select>
+<select name="service_type"><option value="">-- Thim / Choose --</option><option value="friday" {% if sv.service_type=='friday' %}selected{% endif %}>Friday Zan - {{ times.friday_time|plain }}</option><option value="sunday" {% if sv.service_type=='sunday' %}selected{% endif %}>Sunday - {{ times.sunday_time|plain }}</option><option value="other" {% if sv.service_type=='other' %}selected{% endif %}>Other</option></select>
 
 <label>Rian le A Ngeitu / Duty Rows</label>
 <div class="duty-rows">{% for it in sv['items'] %}<div class="duty-row">
@@ -6459,8 +7337,8 @@ CAAN_HTML = """
 (e.g. 2026-11-08, Sunday Pumhnak; 2026-11-06, Friday zan Pumhnak),
 a tangah Rian le A Ngeitu tlar tial. Tlar tam deuh duh ah
 "+ Tlar Thar Chap" hmet; rian cu pumhnak cio ningin a dang khawh.</p>
-<p>Zarhkhat pumhnak pahnih: <strong>Friday zan {{ times.friday_time }}</strong> le
-<strong>Sunday {{ times.sunday_time }}</strong>. A ra lai mi caah pakhat hmet:
+<p>Zarhkhat pumhnak pahnih: <strong>Friday zan {{ times.friday_time|rich }}</strong> le
+<strong>Sunday {{ times.sunday_time|rich }}</strong>. A ra lai mi caah pakhat hmet:
 <a href="/caan-ngeitu?stype=friday">Next Friday ({{ next_friday }})</a> &middot;
 <a href="/caan-ngeitu?stype=sunday">Next Sunday ({{ next_sunday }})</a>
 - date le title cu amah tein a lut lai.</p>
@@ -6470,7 +7348,7 @@ a tangah Rian le A Ngeitu tlar tial. Tlar tam deuh duh ah
 <label>Title / Pumhnak Lu *</label>
 <input name="title" required value="{{ pre_title }}" placeholder="e.g. Sunday Pumhnak / Friday zan Pumhnak">
 <label>Pumhnak Phun / Service Type</label>
-<select name="service_type"><option value="">-- Thim / Choose --</option><option value="friday" {% if pre_type=='friday' %}selected{% endif %}>Friday Zan - {{ times.friday_time }}</option><option value="sunday" {% if pre_type=='sunday' %}selected{% endif %}>Sunday - {{ times.sunday_time }}</option><option value="other" {% if pre_type=='other' %}selected{% endif %}>Other</option></select>
+<select name="service_type"><option value="">-- Thim / Choose --</option><option value="friday" {% if pre_type=='friday' %}selected{% endif %}>Friday Zan - {{ times.friday_time|plain }}</option><option value="sunday" {% if pre_type=='sunday' %}selected{% endif %}>Sunday - {{ times.sunday_time|plain }}</option><option value="other" {% if pre_type=='other' %}selected{% endif %}>Other</option></select>
 <label>Rian le A Ngeitu / Duty Rows</label>
 <div class="duty-rows">{% for i in range(5) %}<div class="duty-row">
 <input name="role" list="duty-roles" placeholder="Rian - e.g. Pumh Hruaitu">
@@ -6486,14 +7364,14 @@ a tangah Rian le A Ngeitu tlar tial. Tlar tam deuh duh ah
 CAAN_EDIT_HTML = """
 <h2>Edit Service / Pumhnak Remh</h2>
 <datalist id="duty-roles">{% for r in duty_roles %}<option value="{{ r }}">{% endfor %}</datalist>
-<div class="card"><h3>{{ sv.service_date }}{% if sv.title %} - {{ sv.title }}{% endif %}</h3>
+<div class="card"><h3>{{ sv.service_date }}{% if sv.title %} - {{ sv.title|rich }}{% endif %}</h3>
 <form method="post">
 <label>Date / Ni *</label>
 <input name="service_date" type="date" value="{{ sv.service_date }}" required>
 <label>Title / Pumhnak Lu *</label>
 <input name="title" required value="{{ sv.title }}">
 <label>Pumhnak Phun / Service Type</label>
-<select name="service_type"><option value="">-- Thim / Choose --</option><option value="friday" {% if sv.service_type=='friday' %}selected{% endif %}>Friday Zan - {{ times.friday_time }}</option><option value="sunday" {% if sv.service_type=='sunday' %}selected{% endif %}>Sunday - {{ times.sunday_time }}</option><option value="other" {% if sv.service_type=='other' %}selected{% endif %}>Other</option></select>
+<select name="service_type"><option value="">-- Thim / Choose --</option><option value="friday" {% if sv.service_type=='friday' %}selected{% endif %}>Friday Zan - {{ times.friday_time|plain }}</option><option value="sunday" {% if sv.service_type=='sunday' %}selected{% endif %}>Sunday - {{ times.sunday_time|plain }}</option><option value="other" {% if sv.service_type=='other' %}selected{% endif %}>Other</option></select>
 <label>Rian le A Ngeitu / Duty Rows</label>
 <div class="duty-rows">{% for it in items %}<div class="duty-row">
 <input name="role" list="duty-roles" placeholder="Rian - e.g. Pumh Hruaitu" value="{{ it.role }}">
@@ -6518,7 +7396,7 @@ def caan_ngeitu():
     if request.method == "POST" and not is_admin():
         return redirect(url_for("login", next=request.path))
     if request.method == "POST":
-        title = request.form.get("title", "").strip()
+        title = _rich_form("title")
         sdate = request.form.get("service_date", "").strip() \
             or date.today().isoformat()
         if title:
@@ -6529,7 +7407,7 @@ def caan_ngeitu():
                    "(service_date, service_type, title, note) "
                    "VALUES (?,?,?,?)")
             params = (sdate, stype, title,
-                      request.form.get("note", "").strip())
+                      _rich_form("note"))
             items = _service_form_items()
             try:
                 cur = db.execute(sql, params)
@@ -6572,7 +7450,7 @@ def edit_service(service_id):
     if row is None:
         return redirect(url_for("caan_ngeitu"))
     if request.method == "POST":
-        title = request.form.get("title", "").strip()
+        title = _rich_form("title")
         if title:
             stype = request.form.get("service_type", "").strip()
             if stype not in WEEKLY_SERVICES and stype != "other":
@@ -6582,7 +7460,7 @@ def edit_service(service_id):
                 "service_type=? WHERE id=?",
                 (request.form.get("service_date", "").strip()
                  or row["service_date"], title,
-                 request.form.get("note", "").strip(), stype, service_id))
+                 _rich_form("note"), stype, service_id))
             _save_service_items(db, service_id, _service_form_items())
             db.commit()
         return redirect(url_for("caan_ngeitu"))
@@ -6679,9 +7557,9 @@ def delete_church_logo():
 @login_required
 def save_service_times():
     db = get_db()
-    friday = request.form.get("friday_time", "").strip() \
+    friday = _rich_form("friday_time") \
         or DEFAULT_SERVICE_TIMES["friday_time"]
-    sunday = request.form.get("sunday_time", "").strip() \
+    sunday = _rich_form("sunday_time") \
         or DEFAULT_SERVICE_TIMES["sunday_time"]
     sql = "INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)"
     try:

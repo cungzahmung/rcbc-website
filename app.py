@@ -1503,6 +1503,56 @@ import urllib.request as _gh_urlreq
 GH_BACKUP_REPO = os.environ.get("GITHUB_BACKUP_REPO",
                                 "cungzahmung/rcbc-backup")
 GH_BACKUP_PATH = "church_directory.db"
+
+# Backup caan cu US Eastern (America/New_York) in lang seh.
+# Render server cu UTC a si caah date.today() hman lo.
+from datetime import datetime as _dt, timezone as _tz
+try:
+    from zoneinfo import ZoneInfo as _ZoneInfo
+    _EASTERN = _ZoneInfo("America/New_York")
+except Exception:  # tzdata um lo ahcun EST fixed (DST um lo)
+    from datetime import timedelta as _td, timezone as _tz2
+    _EASTERN = _tz2(_td(hours=-5), "EST")
+
+
+def _eastern_now():
+    return _dt.now(_tz.utc).astimezone(_EASTERN)
+
+
+def _fmt_eastern(dt=None):
+    """12-28-2026 6:51 PM EST (Month-Date-Year) bantuk in langter (EDT zong)."""
+    if dt is None:
+        dt = _eastern_now()
+    elif dt.tzinfo is None:
+        # A hlun naive value cu Render UTC in ruat a si.
+        dt = dt.replace(tzinfo=_tz.utc).astimezone(_EASTERN)
+    else:
+        dt = dt.astimezone(_EASTERN)
+    hour = dt.hour % 12 or 12
+    return "%s %d:%02d %s %s" % (
+        dt.strftime("%m-%d-%Y"), hour, dt.minute,
+        "AM" if dt.hour < 12 else "PM", dt.strftime("%Z"))
+
+
+def _backup_stamp():
+    return _fmt_eastern()
+
+
+def _format_stored_backup_at(value):
+    """Fim cia gh_backup_at kha Eastern in langter.
+    A hlun date lawng (2026-12-28) cu caan a um lo caah
+    a ngai ning in langter - caan ser chih lo."""
+    value = (value or "").strip()
+    if not value:
+        return ""
+    try:
+        dt = _dt.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return value
+    if len(value) == 10:  # date lawng, caan fim lo - Month-Date-Year in langter
+        return dt.strftime("%m-%d-%Y")
+    return _fmt_eastern(dt)
+
 _gh_state = {"dirty": False, "since": 0.0, "last_result": ""}
 _gh_upload_lock = _gh_threading.Lock()
 
@@ -1596,7 +1646,7 @@ def _gh_upload_backup_locked():
     if tree_sha:
         tree_payload["base_tree"] = tree_sha
     tree = _gh_api("POST", repo + "/git/trees", tree_payload)
-    commit_payload = {"message": "Auto-backup " + date.today().isoformat(),
+    commit_payload = {"message": "Auto-backup " + _backup_stamp(),
                       "tree": tree["sha"]}
     if head_sha:
         commit_payload["parents"] = [head_sha]
@@ -1611,7 +1661,7 @@ def _gh_upload_backup_locked():
         db = sqlite3.connect(DATABASE)
         db.execute("INSERT OR REPLACE INTO settings (key, value) "
                    "VALUES ('gh_backup_at', ?)",
-                   (date.today().isoformat(),))
+                   (_eastern_now().isoformat(timespec="seconds"),))
         db.commit()
         db.close()
     except Exception:
@@ -1627,8 +1677,7 @@ def _gh_backup_now(reason=""):
     try:
         _gh_upload_backup()
         _gh_state["dirty"] = False
-        _gh_state["last_result"] = ("A tling - "
-                                    + date.today().isoformat())
+        _gh_state["last_result"] = "A tling - " + _backup_stamp()
         print("GitHub auto-backup (atu colh" +
               (", " + reason if reason else "") + "): a tling.",
               flush=True)
@@ -1636,7 +1685,8 @@ def _gh_backup_now(reason=""):
     except Exception as e:
         _gh_state["dirty"] = True
         _gh_state["since"] = _gh_time.time()
-        _gh_state["last_result"] = "A tling lo: " + str(e)
+        _gh_state["last_result"] = ("A tling lo - " + _backup_stamp()
+                                    + ": " + str(e))
         print("GitHub auto-backup (atu colh) a tling lo:", e,
               flush=True)
         return False
@@ -1775,7 +1825,7 @@ def _gh_restore_if_empty():
                 fh.write(raw)
             init_db()
             print("GitHub auto-restore: backup in data lak kir "
-                  "a si.", flush=True)
+                  "a si - " + _backup_stamp(), flush=True)
         else:
             added = _gh_merge_admin_users(raw)
             if added:
@@ -1793,13 +1843,13 @@ def _gh_worker():
                     and _gh_time.time() - _gh_state["since"] > 30):
                 _gh_state["dirty"] = False
                 _gh_upload_backup()
-                _gh_state["last_result"] = ("A tling - "
-                                            + date.today().isoformat())
+                _gh_state["last_result"] = "A tling - " + _backup_stamp()
                 print("GitHub auto-backup: a tling.", flush=True)
         except Exception as e:
             _gh_state["dirty"] = True
             _gh_state["since"] = _gh_time.time() + 600
-            _gh_state["last_result"] = "A tling lo: " + str(e)
+            _gh_state["last_result"] = ("A tling lo - " + _backup_stamp()
+                                    + ": " + str(e))
             print("GitHub auto-backup a tling lo:", e, flush=True)
 
 
@@ -2349,24 +2399,47 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#c9a227;box-sh
 .footer-edit{max-width:560px;margin:0 auto;text-align:left;background:rgba(255,255,255,.06);border-radius:10px;padding:6px 14px 12px}
 .footer-edit summary{color:#ffe9a8}
 
-/* Portable Text Plate — website pumpi */
-#rcbcPlate{position:fixed;z-index:9999;display:none;width:340px;max-width:calc(100vw - 16px);
- min-width:240px;min-height:120px;background:#fff;color:#222;border:1px solid #999;border-radius:12px;
- box-shadow:0 10px 32px rgba(0,0,0,.28);padding:0 12px 12px;overflow:auto}
+/* Portable Text Plate — website pumpi: slim dark bar (Grace photo design) */
+#rcbcPlate{position:fixed;z-index:9999;display:none;width:560px;max-width:calc(100vw - 16px);
+ min-width:280px;background:#2b2b2b;color:#fff;border:1px solid #1a1a1a;border-radius:6px;
+ box-shadow:0 8px 28px rgba(0,0,0,.45);padding:0;overflow:visible;font-family:Arial,Helvetica,sans-serif}
 #rcbcPlate.show{display:block}
-#rcbcPlateHandle{display:flex;align-items:center;gap:8px;cursor:move;touch-action:none;
- padding:10px 2px 8px;font-weight:700;user-select:none;-webkit-user-select:none;font-family:Arial,sans-serif}
-#rcbcPlateHandle .grip{letter-spacing:2px;color:#888}
-#rcbcPlateTitle{flex:1}
-#rcbcPlateClose{border:1px solid #999;background:#fff;border-radius:8px;min-width:36px;min-height:36px;cursor:pointer;font-size:16px}
-#rcbcPlateResize{position:absolute;right:2px;bottom:2px;width:28px;height:28px;cursor:nwse-resize;touch-action:none;
- color:#888;text-align:right;font-size:18px;line-height:28px;user-select:none;-webkit-user-select:none}
+#rcbcPlateBar{display:flex;align-items:center;gap:6px;padding:7px 8px 7px 2px;overflow-x:auto;scrollbar-width:none}
+#rcbcPlateBar::-webkit-scrollbar{display:none}
+#rcbcPlateHandle{flex:0 0 auto;width:16px;align-self:stretch;min-height:34px;cursor:move;touch-action:none;
+ user-select:none;-webkit-user-select:none;position:relative}
+#rcbcPlateHandle:before{content:"";position:absolute;left:6px;top:5px;bottom:5px;width:3px;border-radius:2px;background:#d9d9d9}
+#rcbcPlate select{background:#3a3a3a;color:#fff;border:1px solid #555;border-radius:3px;
+ height:34px;padding:4px 6px;font-size:15px;max-width:100%}
+#certFontTarget{flex:0 1 150px;min-width:110px}
+#plateFontSelect{flex:1 1 170px;min-width:130px}
+#rcbcPlate .tt{flex:0 0 auto;font-family:Georgia,serif;font-size:17px;color:#fff;letter-spacing:-1px}
+#rcbcPlate .tt small{font-size:12px;vertical-align:-2px}
+#rcbcPlate .size-wrap{flex:0 0 auto;display:flex;align-items:center;background:#3a3a3a;border:1px solid #555;border-radius:3px;height:34px;padding:0 6px;gap:3px}
+#plateSizeInput{width:44px;background:transparent;color:#fff;border:0;outline:0;font-size:15px;text-align:right;padding:0;-moz-appearance:textfield;appearance:textfield}
+#plateSizeInput::-webkit-outer-spin-button,#plateSizeInput::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+#rcbcPlate .size-unit{color:#ddd;font-size:14px}
+#plateColorBtn{flex:0 0 auto;width:30px;height:30px;border:1px solid #666;border-radius:2px;cursor:pointer;padding:0;background:#16265c}
+#rcbcPlateMore{flex:0 0 auto;background:transparent;color:#fff;border:0;cursor:pointer;font-size:20px;font-weight:700;letter-spacing:2px;padding:4px 8px;border-radius:4px}
+#rcbcPlateMore:hover,#rcbcPlateMore[aria-expanded="true"]{background:#444}
+#rcbcPlateExtra{display:none;border-top:1px solid #444;padding:8px 10px 10px}
+#rcbcPlate.expanded #rcbcPlateExtra{display:block}
 #rcbcPlate .font-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-#rcbcPlate select{max-width:100%;flex:1;min-width:130px}
-#rcbcPlate .font-toggle{font-size:16px;min-width:44px;padding:8px 12px;border:1px solid #999;
- border-radius:8px;background:#fff;cursor:pointer;color:#222}
-#rcbcPlate .font-toggle[aria-pressed="true"]{background:#16265c;color:#fff;border-color:#16265c}
-#rcbcPlate #rcbcPlate #rcbcPlate #rcbcPlate #plateStatus{font-size:13px;color:#555;margin-top:8px;font-family:Arial,sans-serif}
+#rcbcPlate .font-toggle{font-size:15px;min-width:40px;min-height:36px;padding:6px 10px;border:1px solid #666;
+ border-radius:5px;background:#3a3a3a;cursor:pointer;color:#fff}
+#rcbcPlate .font-toggle[aria-pressed="true"]{background:#c9a227;color:#1a1a1a;border-color:#c9a227}
+#rcbcPlate .font-toggle.is-off{text-decoration:line-through;opacity:.55}
+#rcbcPlate .btn{background:#3a3a3a;color:#fff;border:1px solid #666;border-radius:5px;padding:8px 12px;cursor:pointer;font-size:14px}
+#plateColorRow{display:none;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 10px 10px;border-top:1px solid #444}
+#rcbcPlate.color-open #plateColorRow{display:flex}
+#plateColorInput{width:44px;height:34px;padding:1px;background:#3a3a3a;border:1px solid #666;border-radius:4px;cursor:pointer}
+#plateSwatches{display:inline-flex;gap:5px;flex-wrap:wrap;align-items:center}
+#rcbcPlate .cert-swatch{width:26px;height:26px;border-radius:3px;border:2px solid #777;box-shadow:none;cursor:pointer;margin:0;padding:0}
+#plateStatus{font-size:12.5px;color:#ccc;margin-top:8px;line-height:1.45}
+#rcbcPlateClose{margin-left:auto}
+#rcbcPlateResize{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:ew-resize;touch-action:none;
+ color:#999;text-align:right;font-size:13px;line-height:22px;user-select:none;-webkit-user-select:none;padding-right:2px}
+@media(max-width:640px){ #rcbcPlate{width:calc(100vw - 16px)} #plateFontSelect{min-width:118px} }
 @media print{ #rcbcPlate{display:none !important}}
 </style></head><body>
 <script>try{if(localStorage.getItem('rcbc-theme')==='dark'){document.body.classList.add('dark');}}catch(e){}</script>
@@ -2387,8 +2460,8 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#c9a227;box-sh
 <button type="button" id="themeToggle" class="theme-btn" aria-label="Day / Night mode">&#127769; Night</button>
 </nav>{% if is_admin %}<div class="admin-bar" style="background:#fdf0c9;color:#5b1f1f;text-align:center;padding:9px;font-family:Arial,sans-serif;font-size:14px">Admin in na lut cang{% if admin_label %} - <strong>{{ admin_label }}</strong>{% endif %} - edit tuah khawh a si. {% if not is_super %}<a href="/change-password">Password Thlen</a> &middot; {% endif %}<a href="/backup">Backup</a> &middot; <a href="/logout">Logout</a></div>{% endif %}<main>
 {% if is_admin %}<div id="rcbcPlate" role="dialog" aria-label="Text font plate">
-<div id="rcbcPlateHandle"><span class="grip">⠿</span><span id="rcbcPlateTitle">Text Plate</span><button type="button" id="rcbcPlateClose" aria-label="Close plate">×</button></div>
-<div class="font-tools">
+<div id="rcbcPlateBar">
+<div id="rcbcPlateHandle" title="Drag — thawn nak" aria-label="Drag plate"></div>
 <select id="certFontTarget" aria-label="Text thim" style="display:none">
 <option value="all">All text / Ca vialte</option>
 <option value="church">Church name</option>
@@ -2401,14 +2474,29 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#c9a227;box-sh
 <option value="signers">Signers</option>
 </select>
 <select id="plateFontSelect" aria-label="Font thim"></select>
+<span class="tt" aria-hidden="true"><small>T</small>T</span>
+<span class="size-wrap"><input type="number" id="plateSizeInput" min="6" max="54" step="1" aria-label="Font size (pt)"><span class="size-unit">pt</span></span>
+<button type="button" id="plateColorBtn" aria-label="Font color" title="Font color"></button>
+<button type="button" id="rcbcPlateMore" aria-label="More tools" aria-expanded="false" title="More">...</button>
+</div>
+<div id="plateColorRow">
+<input type="color" id="plateColorInput" value="#16265c" aria-label="Font color picker">
+<span id="plateSwatches"></span>
+<button class="font-toggle" type="button" id="plateColorDefault" title="Default color">Default</button>
+</div>
+<div id="rcbcPlateExtra">
+<div class="font-tools">
 <button class="font-toggle" type="button" id="plateBoldBtn" aria-pressed="false" title="Bold — selected word lawng"><b>B</b></button>
 <button class="font-toggle" type="button" id="plateItalicBtn" aria-pressed="false" title="Italic — selected word lawng"><i>I</i></button>
-<span class="font-size-tools"><button class="font-toggle" type="button" id="plateSizeMinus" title="Font size tlawm">A-</button><input type="number" id="plateSizeInput" min="8" max="72" step="1" aria-label="Font size (px)"><span>px</span><button class="font-toggle" type="button" id="plateSizePlus" title="Font size ngan">A+</button><button class="font-toggle" type="button" id="plateSizeDefault" title="Default size">Default</button></span>
-<span class="font-size-tools"><label for="plateColorInput">Color</label><input type="color" id="plateColorInput" value="#16265c" aria-label="Font color" style="width:48px;height:40px;padding:2px"><span id="plateSwatches"></span><button class="font-toggle" type="button" id="plateColorDefault" title="Default color">Default</button></span>
+<button class="font-toggle" type="button" id="plateSizeMinus" title="Font size tlawm">A-</button>
+<button class="font-toggle" type="button" id="plateSizePlus" title="Font size ngan">A+</button>
+<button class="font-toggle" type="button" id="plateSizeDefault" title="Default size">Default size</button>
 <button class="btn" type="button" id="plateLoadFonts">Computer font load</button>
+<button class="font-toggle" type="button" id="rcbcPlateClose" aria-label="Close plate" title="Close">×</button>
 </div>
 <div id="plateStatus"><strong>Bold/Italic/Color:</strong> word thim (asiloah word cungah cursor chiah), cun B/I/color hmet — selected word lawng a thleng lai. Font/size cu select lo ah text pum ah a thleng lai.</div>
-<div id="rcbcPlateResize" aria-label="Resize plate">◢</div>
+</div>
+<div id="rcbcPlateResize" aria-label="Resize plate width">◢</div>
 </div>{% endif %}
 """
 BASE_FOOT = """
@@ -2629,9 +2717,10 @@ function sync(){
  sel.value=uniform?a.f:'';
  if(sel.value!==(uniform?a.f:''))sel.value='';
  var sizeInput=document.getElementById('plateSizeInput');
- sizeInput.value=uniform&&a.sz?a.sz:'';
- sizeInput.placeholder=uniform?'':'16';
- if(uniform&&a.c)document.getElementById('plateColorInput').value=a.c;
+ sizeInput.value=uniform&&a.sz?Math.round(a.sz*0.75):'';
+ sizeInput.placeholder=uniform?'':'12';
+ if(uniform&&a.c){document.getElementById('plateColorInput').value=a.c;
+  document.getElementById('plateColorBtn').style.background=a.c;}
  var s=r.s,e=r.e;
  if(s===e){var w=wordRange(r.text,s);s=w[0];e=w[1];}
  var onB=s<e,onI=s<e;
@@ -2652,11 +2741,11 @@ function clamp(){
 }
 function savePos(){
  try{localStorage.setItem('rcbcPlate',JSON.stringify({x:plate.style.left,
-  y:plate.style.top,w:plate.style.width,h:plate.style.height}));}catch(e){}
+  y:plate.style.top,w:plate.style.width}));}catch(e){}
 }
 try{var p=JSON.parse(localStorage.getItem('rcbcPlate')||
       localStorage.getItem('certPlate')||'null');
- if(p){if(p.w)plate.style.width=p.w;if(p.h)plate.style.height=p.h;
+ if(p){if(p.w)plate.style.width=p.w;plate.style.height='auto';
   if(p.x)plate.style.left=p.x;if(p.y)plate.style.top=p.y;restored=true;}}catch(e){}
 function showPlate(anchor){
  closed=false;
@@ -2674,6 +2763,15 @@ function showPlate(anchor){
 window.RCBC_SHOW_PLATE=showPlate;
 document.getElementById('rcbcPlateClose').addEventListener('click',function(){
  plate.classList.remove('show');closed=true;});
+var moreBtn=document.getElementById('rcbcPlateMore');
+moreBtn.addEventListener('mousedown',function(ev){ev.preventDefault();});
+moreBtn.addEventListener('click',function(){
+ var open=plate.classList.toggle('expanded');
+ moreBtn.setAttribute('aria-expanded',open?'true':'false');clamp();});
+var colorBtn=document.getElementById('plateColorBtn');
+colorBtn.addEventListener('mousedown',function(ev){ev.preventDefault();});
+colorBtn.addEventListener('click',function(){
+ plate.classList.toggle('color-open');clamp();});
 function drag(el,resize){
  el.addEventListener('pointerdown',function(ev){
   ev.preventDefault();
@@ -2684,8 +2782,8 @@ function drag(el,resize){
   var ow=plate.offsetWidth,oh=plate.offsetHeight;
   function move(e){
    if(resize){
-    plate.style.width=Math.max(240,Math.min(window.innerWidth-16,ow+e.clientX-sx))+'px';
-    plate.style.height=Math.max(120,Math.min(window.innerHeight-16,oh+e.clientY-sy))+'px';
+    plate.style.width=Math.max(280,Math.min(window.innerWidth-16,ow+e.clientX-sx))+'px';
+    plate.style.height='auto';
    }else{
     plate.style.left=(ox+e.clientX-sx)+'px';
     plate.style.top=(oy+e.clientY-sy)+'px';
@@ -2769,38 +2867,43 @@ document.getElementById('plateItalicBtn').addEventListener('click',function(){
 document.getElementById('plateFontSelect').addEventListener('change',function(){
  if(certActive())hooks().toolChange('font',this.value);
  else applyTo('f',this.value,false);});
-function adjustSize(delta){
- if(certActive()){hooks().adjustSize(delta);return;}
+function adjustSize(deltaPt){
+ var deltaPx=Math.round(deltaPt/0.75);
+ if(certActive()){hooks().adjustSize(deltaPx);return;}
  var r=rangeOf();if(!r)return;
  var st=stOf(r.el);
  var cur=(st.flags[0]&&st.flags[0].sz)||16;
- applyTo('sz',Math.max(8,Math.min(72,cur+delta)),false);
+ applyTo('sz',Math.max(8,Math.min(72,cur+deltaPx)),false);
 }
 document.getElementById('plateSizeMinus').addEventListener('click',function(){adjustSize(-1);});
 document.getElementById('plateSizePlus').addEventListener('click',function(){adjustSize(1);});
 document.getElementById('plateSizeDefault').addEventListener('click',function(){
  if(certActive())hooks().toolChange('size','');else applyTo('sz',0,false);});
 document.getElementById('plateSizeInput').addEventListener('change',function(){
+ var px=Math.max(8,Math.min(72,Math.round((parseFloat(this.value)||12)/0.75)));
  if(certActive()){
   if(this.value===''){hooks().toolChange('size','');return;}
-  hooks().toolChange('size',String(Math.max(8,Math.min(72,parseInt(this.value,10)||8))));
+  hooks().toolChange('size',String(px));
  }else{
   if(this.value===''){applyTo('sz',0,false);return;}
-  applyTo('sz',Math.max(8,Math.min(72,parseInt(this.value,10)||8)),false);
+  applyTo('sz',px,false);
  }});
 function applyColor(color){
  if(certActive())hooks().applyColor(color);
  else applyTo('c',color||'',true);
 }
-document.getElementById('plateColorInput').addEventListener('input',function(){applyColor(this.value);});
-document.getElementById('plateColorDefault').addEventListener('click',function(){applyColor('');});
+document.getElementById('plateColorInput').addEventListener('input',function(){
+ document.getElementById('plateColorBtn').style.background=this.value;applyColor(this.value);});
+document.getElementById('plateColorDefault').addEventListener('click',function(){
+ document.getElementById('plateColorBtn').style.background='#16265c';applyColor('');});
 ['#16265c','#b03a2e','#c9a227','#14707e','#5b1f1f','#222222','#ffffff','#1e7a34']
 .forEach(function(c){
  var b=document.createElement('button');b.type='button';b.className='cert-swatch';
  b.style.background=c;b.title=c;b.setAttribute('aria-label','Color '+c);
  b.addEventListener('mousedown',function(ev){ev.preventDefault();});
  b.addEventListener('click',function(){
-  document.getElementById('plateColorInput').value=c;applyColor(c);});
+  document.getElementById('plateColorInput').value=c;
+  document.getElementById('plateColorBtn').style.background=c;applyColor(c);});
  document.getElementById('plateSwatches').appendChild(b);
 });
 document.getElementById('plateLoadFonts').addEventListener('click',async function(){
@@ -5491,7 +5594,7 @@ def certificate_generator():
 }
 
 /* Portrait mode only — landscape rules above are untouched */
-.certificate.portrait{max-width:760px;min-height:980px;padding:52px 64px 48px;justify-content:flex-start}
+.certificate.portrait{max-width:760px;min-height:980px;padding:56px 64px;justify-content:center}
 .certificate.portrait .church-name{font-size:32px;letter-spacing:.5px;line-height:1.25}
 .certificate.portrait .cert-title{font-family:Georgia,'Times New Roman',serif;font-size:29px;letter-spacing:0;line-height:1.25;text-transform:none;margin-top:22px}
 .certificate.portrait .presented{font-size:15px;letter-spacing:3px;text-transform:uppercase;margin-top:26px}
@@ -5500,7 +5603,7 @@ def certificate_generator():
 .certificate.portrait .verse{font-size:15px;line-height:1.5;margin-top:18px}
 .certificate.portrait .cert-meta{font-size:14px;margin-top:22px}
 .certificate.portrait .cert-date{margin-top:6px}
-.certificate.portrait .signers{gap:64px;margin-top:auto;padding-top:64px}
+.certificate.portrait .signers{gap:64px;margin-top:64px;padding-top:0}
 .certificate.portrait .signers-many{gap:36px 64px;max-width:620px}
 @media screen and (max-width:700px){
  .certificate.portrait{min-height:0;padding:30px 22px 28px}
@@ -5508,21 +5611,21 @@ def certificate_generator():
  .certificate.portrait .cert-title{font-size:20px;margin-top:14px}
  .certificate.portrait .recipient{font-size:21px;min-width:86%}
  .certificate.portrait .reason{font-size:14px;line-height:1.5}
- .certificate.portrait .signers{gap:22px;padding-top:40px}
+ .certificate.portrait .signers{gap:22px;margin-top:40px;padding-top:0}
 }
 @media print{
  @page cert-portrait{size:8.5in 11in;margin:0}
- .certificate.portrait{page:cert-portrait;width:8.5in;height:10.99in;min-height:0;padding:0.55in 0.65in 0.5in;justify-content:flex-start}
+ .certificate.portrait{page:cert-portrait;width:8.5in;height:10.99in;min-height:0;padding:0.6in 0.65in;justify-content:center}
   .certificate.portrait .church-name{font-size:34px;letter-spacing:.5px}
- .certificate.portrait .cert-title{font-size:30px;margin-top:0.18in}
- .certificate.portrait .presented{font-size:13px;margin-top:0.2in}
- .certificate.portrait .recipient{font-size:33px}
- .certificate.portrait .reason{font-size:15px;line-height:1.5;margin-top:0.18in}
- .certificate.portrait .verse{font-size:14px;margin-top:0.14in}
- .certificate.portrait .cert-meta{font-size:13px;margin-top:0.16in}
+ .certificate.portrait .cert-title{font-size:30px;margin-top:0.28in}
+ .certificate.portrait .presented{font-size:13px;margin-top:0.32in}
+ .certificate.portrait .recipient{font-size:33px;margin-top:0.08in}
+ .certificate.portrait .reason{font-size:15px;line-height:1.5;margin-top:0.28in}
+ .certificate.portrait .verse{font-size:14px;margin-top:0.22in}
+ .certificate.portrait .cert-meta{font-size:13px;margin-top:0.26in}
  .certificate.portrait .cert-date{margin-top:4px}
- .certificate.portrait .signers{gap:0.7in;margin-top:auto;padding-top:0.55in}
- .certificate.portrait .signers-many{gap:0.35in 0.6in}
+ .certificate.portrait .signers{gap:0.7in;margin-top:0.65in;padding-top:0}
+ .certificate.portrait .signers-many{gap:0.35in 0.6in;margin-top:0.5in}
  .certificate.portrait .signer{min-width:0;max-width:2.6in}
 }
 </style>
@@ -5668,7 +5771,7 @@ function certSyncTools(){
  if(sel.value!==st.font){sel.value='';}
  var sizeInput=document.getElementById('plateSizeInput');
  if(target==='all'){sizeInput.value='';sizeInput.placeholder='All';}
- else{sizeInput.value=certEffectiveSize(target);sizeInput.placeholder='';}
+ else{sizeInput.value=Math.round(certEffectiveSize(target)*0.75);sizeInput.placeholder='';}
  certUpdateBIButtons();
 }
 function certToolChange(field,value){
@@ -7007,19 +7110,21 @@ def backup_page():
         try:
             _gh_upload_backup()
             _gh_state["dirty"] = False
-            _gh_state["last_result"] = ("A tling - "
-                                        + date.today().isoformat())
+            _gh_state["last_result"] = "A tling - " + _backup_stamp()
             print("GitHub auto-backup (Backup page): a tling.",
                   flush=True)
         except Exception as e:
-            _gh_state["last_result"] = "A tling lo: " + str(e)
+            _gh_state["last_result"] = ("A tling lo - " + _backup_stamp()
+                                    + ": " + str(e))
             print("GitHub auto-backup (Backup page) a tling lo:", e,
                   flush=True)
     html = (BASE_HEAD + '<section class="page-card">' + BACKUP_HTML
             + "</section>" + BASE_FOOT)
     return render_template_string(
         html, church=CHURCH, gh_on=bool(_gh_token()),
-        gh_repo=GH_BACKUP_REPO, gh_at=_get_setting("gh_backup_at", ""),
+        gh_repo=GH_BACKUP_REPO,
+        gh_at=_format_stored_backup_at(
+            _get_setting("gh_backup_at", "")),
         gh_pending=bool(_gh_state.get("dirty")),
         gh_result=_gh_state.get("last_result", ""))
 
@@ -7030,11 +7135,11 @@ def backup_github_now():
     try:
         _gh_upload_backup()
         _gh_state["dirty"] = False
-        _gh_state["last_result"] = ("A tling - "
-                                    + date.today().isoformat())
+        _gh_state["last_result"] = "A tling - " + _backup_stamp()
         print("GitHub auto-backup (Backup Now): a tling.", flush=True)
     except Exception as e:
-        _gh_state["last_result"] = "A tling lo: " + str(e)
+        _gh_state["last_result"] = ("A tling lo - " + _backup_stamp()
+                                    + ": " + str(e))
         print("GitHub auto-backup (Backup Now) a tling lo:", e,
               flush=True)
     return redirect(url_for("backup_page"))
@@ -7057,7 +7162,8 @@ def backup_download():
     return send_file(
         io.BytesIO(data), mimetype="application/octet-stream",
         as_attachment=True,
-        download_name="rcbc-backup-" + date.today().isoformat() + ".db")
+        download_name="rcbc-backup-"
+        + _eastern_now().strftime("%m-%d-%Y-%H%M-%Z") + ".db")
 
 
 @app.route("/backup/restore", methods=["POST"])
